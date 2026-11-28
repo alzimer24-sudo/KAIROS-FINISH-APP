@@ -459,6 +459,13 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
    const oldName=t.name,oldDate=t.date;t.name=name;t.date=date;
    if(!archiveSave()){t.name=oldName;t.date=oldDate;alert('Salvataggio non riuscito');return false;}return true;
   },
+  summary(id){
+   const t=trainings.find(t=>t.id===id);if(!t)return null;
+   const runs=t.id===activeTrainingId?demo.runs:t.runs;
+   const roster=t.id===activeTrainingId?demo.roster:t.roster;
+   const valid=runs.filter(r=>r.status==='FINISHED'&&Number.isFinite(r.elapsed_ms)&&r.elapsed_ms>0);
+   return {athletes:roster.length,completed:valid.length,dnf:runs.filter(r=>r.status==='DNF').length,best:valid.length?Math.min(...valid.map(r=>r.elapsed_ms)):null};
+  },
   select:loadTraining,
   exportCsv(){
    archiveSave();
@@ -538,7 +545,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
      '<div class="form-row"><input id="training-search" type="search" placeholder="Cerca nome o data (AAAA-MM-GG)" aria-label="Cerca allenamento"></div><div class="form-row"><select id="training-select" aria-label="Allenamento attivo"></select><button class="blue" id="training-open" type="button">APRI</button><button class="ghost" id="training-edit" type="button">MODIFICA</button></div>'+
      '<div class="form-row"><input id="training-name" maxlength="120" placeholder="Nome nuovo allenamento" aria-label="Nome allenamento">'+
      '<input type="date" id="training-date" aria-label="Data allenamento"><button class="primary" id="training-create" type="button">+ CREA ALLENAMENTO</button></div>'+
-     '<p id="training-active" class="small" role="status"></p><button id="training-export" type="button" class="dark">ESPORTA ARCHIVIO ALLENAMENTI CSV</button>'+
+     '<p id="training-summary" class="small" role="status"></p><p id="training-active" class="small" role="status"></p><button id="training-export" type="button" class="dark">ESPORTA ARCHIVIO ALLENAMENTI CSV</button>'+
      '<p class="small">I risultati non vengono eliminati alla creazione di un nuovo allenamento. Conserva una copia CSV di sicurezza.</p>';
     area.before(box);
     const select=box.querySelector('#training-select'),date=box.querySelector('#training-date'),name=box.querySelector('#training-name');
@@ -552,8 +559,14 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
      }
      if(Array.from(select.options).some(o=>o.value===window.KAIROS_TRAININGS.current()))select.value=window.KAIROS_TRAININGS.current();
      const t=window.KAIROS_TRAININGS.list().find(t=>t.active);
+     showSummary();
      box.querySelector('#training-active').textContent=t?'Allenamento attivo: '+t.name+' · '+t.date:'Nessun allenamento';
     }
+    function showSummary(){
+     const t=window.KAIROS_TRAININGS.summary(select.value);
+     box.querySelector('#training-summary').textContent=t?'Atleti: '+t.athletes+' · Arrivi: '+t.completed+' · DNF: '+t.dnf+' · Miglior tempo: '+(t.best===null?'—':(t.best/1000).toFixed(3)+' s'):'Nessun allenamento selezionato';
+    }
+    select.addEventListener('change',showSummary);
     box.querySelector('#training-open').onclick=()=>{if(window.KAIROS_TRAININGS.select(select.value)){refreshTraining();location.reload();}};
     box.querySelector('#training-create').onclick=()=>{if(window.KAIROS_TRAININGS.create(name.value,date.value)){refreshTraining();location.reload();}};
     box.querySelector('#training-edit').onclick=()=>{
