@@ -296,7 +296,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:6px 16px 24px
 <nav class="finish-nav" aria-label="Sezioni Kairos Finish">
  <a href="#atleti">♟ <span>ATLETI</span></a>
  <a href="#allenamenti">▣ <span>ALLENAMENTI</span></a>
- <a href="/analisi.html#classifiche-manche">▤ <span>CLASSIFICHE</span></a>
+ <a href="#classifiche">▤ <span>CLASSIFICHE</span></a>
  <a href="/analisi.html#confronto-multiplo">⇄ <span>CONFRONTI</span></a>
  <a href="/analisi.html#daily-report-panel">▧ <span>GIORNATA</span></a>
  <a href="#impostazioni">⚙ <span>IMPOSTAZIONI</span></a>
@@ -324,16 +324,17 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:6px 16px 24px
  </div>
  <div>
   <section class="finish-card latest-finish"><div class="finish-card-head"><div><div class="section-overline">ULTIMO RISULTATO</div><h2>Ultimo arrivo</h2></div><span class="mini-flag">⚑</span></div><div class="last-arrival-layout"><div class="last-bib" id="last-bib">—</div><div class="last-detail"><strong id="last-name">Ancora nessun arrivo</strong><span id="last-run">In attesa di risultati</span></div><div class="last-time" id="last-time">—</div></div></section>
-  <section class="finish-card"><div class="finish-card-head"><div><div class="section-overline">TEMPI E DISTACCHI</div><h2>Classifica per manche</h2></div><a class="section-link" href="/analisi.html#classifiche-manche">APRI TUTTE ›</a></div><div class="finish-select-line"><label for="manche-select">Manche</label><select id="manche-select" aria-label="Manche da visualizzare"><option value="">Nessuna manche</option></select></div><div class="tablewrap"><table class="finish-rank-table"><thead><tr><th>POS.</th><th>ATLETA</th><th>TEMPO</th><th>DISTACCO</th></tr></thead><tbody id="manche-ranking"><tr><td colspan="4" class="muted">In attesa di risultati.</td></tr></tbody></table></div></section>
-  <section class="finish-card"><div class="finish-card-head"><div><div class="section-overline">MIGLIOR MANCHE</div><h2>Best personali</h2></div><a href="/analisi.html#classifiche-manche" class="section-link">CLASSIFICA ›</a></div><div class="tablewrap"><table class="finish-best-table"><thead><tr><th>POS.</th><th>PET.</th><th>ATLETA</th><th>BEST</th></tr></thead><tbody id="ranking"><tr><td colspan="4">Nessuna prova valida.</td></tr></tbody></table></div></section>
+  <section class="finish-card"><div class="finish-card-head"><div><div class="section-overline">TEMPI E DISTACCHI</div><h2>Classifica per manche</h2></div><a class="section-link" href="#classifiche">APRI TUTTE ›</a></div><div class="finish-select-line"><label for="manche-select">Manche</label><select id="manche-select" aria-label="Manche da visualizzare"><option value="">Nessuna manche</option></select></div><div class="tablewrap"><table class="finish-rank-table"><thead><tr><th>POS.</th><th>ATLETA</th><th>TEMPO</th><th>DISTACCO</th></tr></thead><tbody id="manche-ranking"><tr><td colspan="4" class="muted">In attesa di risultati.</td></tr></tbody></table></div></section>
+  <section class="finish-card"><div class="finish-card-head"><div><div class="section-overline">MIGLIOR MANCHE</div><h2>Best personali</h2></div><a href="#classifiche" class="section-link">CLASSIFICA ›</a></div><div class="tablewrap"><table class="finish-best-table"><thead><tr><th>POS.</th><th>PET.</th><th>ATLETA</th><th>BEST</th></tr></thead><tbody id="ranking"><tr><td colspan="4">Nessuna prova valida.</td></tr></tbody></table></div></section>
   <section class="finish-card"><div class="finish-card-head"><div><div class="section-overline">REGISTRO RAPIDO</div><h2>Ultimi risultati</h2></div><a href="#" id="export-results" class="section-link">CSV ↓</a></div><div class="tablewrap"><table class="finish-recent-table"><thead><tr><th>PET.</th><th>ATLETA</th><th>M.</th><th>TEMPO</th></tr></thead><tbody id="recent-finish"></tbody></table></div></section>
  </div>
  </div>
  <section class="finish-shortcuts" aria-label="Altre funzioni">
-  <a href="/analisi.html#classifiche-manche"><span class="shortcut-icon">▤</span><span><strong>Classifiche</strong><small>Manche e migliori personali</small></span><b>›</b></a>
+  <a href="#classifiche"><span class="shortcut-icon">▤</span><span><strong>Classifiche</strong><small>Manche e migliori personali</small></span><b>›</b></a>
   <a href="/analisi.html#confronto-multiplo"><span class="shortcut-icon">⇄</span><span><strong>Confronti multipli</strong><small>Qualsiasi atleta e manche</small></span><b>›</b></a>
   <a href="/analisi.html#daily-report-panel"><span class="shortcut-icon">▧</span><span><strong>Report e meteo</strong><small>Temperatura, umidità e note</small></span><b>›</b></a>
  </section>
+ <section id="classifiche" class="finish-card"><div class="finish-card-head"><h2>Classifiche</h2></div><div class="form-row"><select id="rank-training" aria-label="Allenamento"></select><select id="rank-run" aria-label="Manche"></select><select id="rank-cat" aria-label="Categoria"></select></div><p class="small">Tempi registrati localmente; precisione da verificare.</p><div style="overflow-x:auto"><table><thead><tr><th>POS</th><th>PETT.</th><th>ATLETA</th><th>TEMPO</th><th>DISTACCO</th></tr></thead><tbody id="rank-body"></tbody></table></div></section>
  <section id="atleti" class="finish-card"><div class="finish-card-head"><div><div class="section-overline">GESTIONE OFFLINE</div><h2>Atleti</h2></div></div><div class="row"><b>LISTA ATLETI</b><a href="#" id="export-roster" class="section-link">ESPORTA CSV ↓</a></div><input id="athlete-search" type="search" placeholder="Cerca nome, pettorale o categoria" aria-label="Cerca atleta"><div id="roster-list" class="roster-list"></div><div class="form-row"><button id="add-athlete" class="dark">+ ATLETA</button><button id="remove-athlete" class="ghost">− ATLETA</button><label class="file-upload">IMPORTA CSV <input id="import-csv" type="file" accept=".csv,text/csv"></label></div><p class="small">CSV: pettorale,nome,categoria. Prepara qui la lista prima dell'allenamento.</p></section>
  <section id="impostazioni" class="finish-card finish-settings"><div class="finish-card-head"><div><div class="section-overline">PREPARAZIONE</div><h2>Impostazioni</h2></div><a href="/start.html" class="section-link">VAI A START ›</a></div>
   <details class="finish-details"><summary>Modalità allenamento / gara <span>▾</span></summary><div class="details-content"><div class="form-row"><select id="mode-select" aria-label="Modalità sessione"><option value="training">Allenamento</option><option value="race">Gara</option></select><button id="mode-button" class="blue">APPLICA</button></div><p class="small">Modalità condivisa con la postazione Start. <span id="mode-label">Allenamento</span></p></div></details>
@@ -593,6 +594,27 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     refreshTraining();
    }
   }
+   if(REAL){
+    const tr=document.getElementById('rank-training'),man=document.getElementById('rank-run'),cat=document.getElementById('rank-cat'),body=document.getElementById('rank-body');
+    const option=(select,value,label)=>{const o=document.createElement('option');o.value=value;o.textContent=label;select.appendChild(o);};
+    for(const t of window.KAIROS_TRAININGS.list().sort((a,b)=>b.date.localeCompare(a.date)))option(tr,t.id,t.date+' · '+t.name);
+    tr.value=window.KAIROS_TRAININGS.current();
+    function rankFilters(){
+     const runs=window.KAIROS_TRAININGS.results(tr.value);man.replaceChildren();cat.replaceChildren();
+     option(man,'','Seleziona manche');option(cat,'','Tutte le categorie');
+     for(const n of [...new Set(runs.map(r=>r.run_no))].sort((a,b)=>a-b))option(man,String(n),'Manche '+n);
+     for(const c of [...new Set(runs.map(r=>r.cat||''))].filter(Boolean).sort())option(cat,c,c);
+     if(man.options.length>1)man.selectedIndex=1;drawRank();
+    }
+    function drawRank(){
+     body.replaceChildren();const runs=window.KAIROS_TRAININGS.results(tr.value).filter(r=>String(r.run_no)===man.value&&(!cat.value||r.cat===cat.value)&&r.status==='FINISHED'&&Number.isFinite(r.elapsed_ms)&&r.elapsed_ms>0).sort((a,b)=>a.elapsed_ms-b.elapsed_ms);
+     let pos=0;const fmtRank=v=>(v/1000).toFixed(2)+' s';
+     runs.forEach((r,i)=>{if(i===0||r.elapsed_ms!==runs[i-1].elapsed_ms)pos=i+1;const row=document.createElement('tr');for(const v of [pos,r.bib,r.name,fmtRank(r.elapsed_ms),i===0?'—':'+'+fmtRank(r.elapsed_ms-runs[0].elapsed_ms)]){const td=document.createElement('td');td.textContent=v;row.appendChild(td);}body.appendChild(row);});
+     if(!runs.length){const row=body.insertRow();const td=row.insertCell();td.colSpan=5;td.textContent='Nessun tempo valido per la selezione';}
+    }
+    tr.addEventListener('change',rankFilters);man.addEventListener('change',drawRank);cat.addEventListener('change',drawRank);
+    document.querySelectorAll('a[href="#classifiche"]').forEach(a=>a.addEventListener('click',rankFilters));rankFilters();
+   }
    const button=document.getElementById('demo-start');
    if(REAL && button)button.disabled=true;
    button?.addEventListener('click',()=>{
