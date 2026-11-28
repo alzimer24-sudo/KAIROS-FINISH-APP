@@ -945,13 +945,18 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   }
 
   function csvToRoster(csv) {
-    const lines = csv.replace(/^\ufeff/, '').split(/\r?\n/).filter(x => x.trim());
-    if (!lines.length) throw Error('Il CSV è vuoto');
-    const delimiter = (lines[0].match(/;/g) || []).length > (lines[0].match(/,/g) || []).length ? ';' : ',';
-    const entries = lines.map(line => parseCsvLine(line, delimiter));
-    if (/pett|bib/i.test(entries[0][0])) entries.shift();
-    const roster = entries.map(cols => ({bib: Number(cols[0]), name: cols[1]?.trim() || '', cat: cols[2]?.trim() || ''}));
-    if (roster.some(a => !Number.isInteger(a.bib) || a.bib < 1 || !a.name)) throw Error('CSV non valido: controlla pettorali e nomi');
+    const lines=csv.replace(/^\ufeff/,'').split(/\r?\n/).filter(x=>x.trim());
+    if(!lines.length) throw Error('CSV vuoto');
+    const delimiter=[';',',','\t'].sort((a,b)=>parseCsvLine(lines[0],b).length-parseCsvLine(lines[0],a).length)[0];
+    const entries=lines.map(line=>parseCsvLine(line,delimiter));
+    const headers=entries[0].map(x=>x.trim().toLowerCase().replace(/[^a-z0-9]/g,''));
+    const find=names=>headers.findIndex(h=>names.includes(h));
+    let bib=find(['pettorale','bib','numero','number','startnumber']), name=find(['nome','name','firstname','nomecompleto','fullname','atleta']), surname=find(['cognome','surname','lastname']), cat=find(['categoria','category','cat','classe']);
+    if(bib>=0&&name>=0) entries.shift();
+    else if(/^\d+$/.test(entries[0][0].trim())){bib=0;name=1;surname=-1;cat=2;}
+    else throw Error('Intestazioni non riconosciute: usare pettorale, nome, cognome, categoria');
+    const roster=entries.map(c=>({bib:Number(c[bib]),name:[c[name],surname>=0?c[surname]:''].filter(Boolean).join(' ').trim(),cat:cat>=0?String(c[cat]||'').trim():''}));
+    if(roster.some(a=>!Number.isSafeInteger(a.bib)||a.bib<1||!a.name)||new Set(roster.map(a=>a.bib)).size!==roster.length)throw Error('CSV non valido: nomi mancanti o pettorali errati/duplicati');
     return roster;
   }
 
@@ -1084,9 +1089,15 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
       const file = e.target.files?.[0];
       if (!file) return;
       try {
-        const roster = csvToRoster(await file.text());
+        let roster = csvToRoster(await file.text());
         if (!roster.length) throw Error('Nessun atleta trovato');
-        if (!confirm(`Importare ${roster.length} atleti? La lista e i risultati dimostrativi verranno sostituiti.`)) return;
+        const preview=roster.slice(0,8).map(a=>a.bib+' · '+a.name+' · '+a.cat).join('\n');
+        if(!confirm('Importare '+roster.length+' atleti?\n'+preview))return;
+        if(confirm('Aggiungere/aggiornare alla lista attuale? OK = unisci; Annulla = scegli se sostituire.')){
+          const merged=new Map(state.roster.map(a=>[a.bib,a]));
+          roster.forEach(a=>merged.set(a.bib,{...merged.get(a.bib),...a}));
+          roster=[...merged.values()];
+        }else if(!confirm('Sostituire tutta la lista? I risultati locali restano salvati.'))return;
         const countdown_sec = selectedCountdown();
         if (countdown_sec === null) return;
         await command('/api/roster', {roster, countdown_sec}, `Importati ${roster.length} atleti · countdown ${countdown_sec} s`);
