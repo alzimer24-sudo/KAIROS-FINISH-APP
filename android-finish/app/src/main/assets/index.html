@@ -295,6 +295,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:6px 16px 24px
 </div></header>
 <nav class="finish-nav" aria-label="Sezioni Kairos Finish">
  <a href="#atleti">♟ <span>ATLETI</span></a>
+ <a href="#allenamenti">▣ <span>ALLENAMENTI</span></a>
  <a href="/analisi.html#classifiche-manche">▤ <span>CLASSIFICHE</span></a>
  <a href="/analisi.html#confronto-multiplo">⇄ <span>CONFRONTI</span></a>
  <a href="/analisi.html#daily-report-panel">▧ <span>GIORNATA</span></a>
@@ -522,10 +523,10 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   if(REAL){
    const area=document.querySelector('.finish-kpis');
    if(area){
-    const box=document.createElement('section');box.className='finish-card';
+    const box=document.createElement('section');box.className='finish-card';box.id='allenamenti';
     box.innerHTML='<div class="finish-card-head"><h2>📁 ALLENAMENTI OFFLINE</h2><span class="small">Archivio sul tablet · nessun invio CLOUD</span></div>'+
      '<p class="small">Crea un allenamento per ogni giornata o gruppo. Cambiando allenamento, lo storico resta salvato sul dispositivo.</p>'+
-     '<div class="form-row"><select id="training-select" aria-label="Allenamento attivo"></select><button class="blue" id="training-open" type="button">APRI</button></div>'+
+     '<div class="form-row"><input id="training-search" type="search" placeholder="Cerca nome o data (AAAA-MM-GG)" aria-label="Cerca allenamento"></div><div class="form-row"><select id="training-select" aria-label="Allenamento attivo"></select><button class="blue" id="training-open" type="button">APRI</button></div>'+
      '<div class="form-row"><input id="training-name" maxlength="120" placeholder="Nome nuovo allenamento" aria-label="Nome allenamento">'+
      '<input type="date" id="training-date" aria-label="Data allenamento"><button class="primary" id="training-create" type="button">+ CREA ALLENAMENTO</button></div>'+
      '<p id="training-active" class="small" role="status"></p><button id="training-export" type="button" class="dark">ESPORTA ARCHIVIO ALLENAMENTI CSV</button>'+
@@ -535,17 +536,19 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     date.value=localDate();
     function refreshTraining(){
      select.innerHTML='';
-     for(const t of window.KAIROS_TRAININGS.list()){
+     const q=box.querySelector('#training-search').value.trim().toLowerCase();
+     for(const t of window.KAIROS_TRAININGS.list().filter(t=>(t.date+' '+t.name).toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date))){
       const opt=document.createElement('option');
       opt.value=t.id;opt.textContent=t.date+' · '+t.name+' ('+t.count+' prove)';select.appendChild(opt);
      }
-     select.value=window.KAIROS_TRAININGS.current();
+     if(Array.from(select.options).some(o=>o.value===window.KAIROS_TRAININGS.current()))select.value=window.KAIROS_TRAININGS.current();
      const t=window.KAIROS_TRAININGS.list().find(t=>t.active);
      box.querySelector('#training-active').textContent=t?'Allenamento attivo: '+t.name+' · '+t.date:'Nessun allenamento';
     }
     box.querySelector('#training-open').onclick=()=>{if(window.KAIROS_TRAININGS.select(select.value)){refreshTraining();location.reload();}};
     box.querySelector('#training-create').onclick=()=>{if(window.KAIROS_TRAININGS.create(name.value,date.value)){refreshTraining();location.reload();}};
     box.querySelector('#training-export').onclick=()=>window.KAIROS_TRAININGS.exportCsv();
+    box.querySelector('#training-search').addEventListener('input',refreshTraining);
     refreshTraining();
    }
   }
