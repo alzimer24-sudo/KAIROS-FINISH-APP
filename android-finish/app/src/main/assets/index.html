@@ -637,6 +637,15 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     function draw(){
      out.replaceChildren();const runs=window.KAIROS_TRAININGS.results(tr.value).filter(r=>r.status==='FINISHED'&&Number.isFinite(r.elapsed_ms)&&r.elapsed_ms>0);
      const first=runs.filter(r=>key(r)===a.value),second=runs.filter(r=>key(r)===b.value);
+     for(const [label,series] of [['A',first],['B',second]]){
+      if(!series.length)continue;
+      const ordered=series.slice().sort((x,y)=>x.run_no-y.run_no);
+      const times=ordered.map(r=>r.elapsed_ms);
+      const sec=v=>(v/1000).toFixed(2)+' s';
+      const p=document.createElement('p');p.className='small';
+      p.textContent=label+' · '+ordered[0].name+' · Prove: '+times.length+' · Best: '+sec(Math.min(...times))+' · Media: '+sec(times.reduce((x,y)=>x+y,0)/times.length)+' · Miglioramento prima/ultima: '+(times.length>1?sec(times[0]-times[times.length-1]):'—');
+      out.appendChild(p);
+     }
      const table=document.createElement('table');const head=table.insertRow();for(const label of ['Manche','Atleta A','Atleta B','B − A']){const th=document.createElement('th');th.textContent=label;head.appendChild(th);}
      const fmt=r=>r?(r.elapsed_ms/1000).toFixed(2)+' s':'—';
      for(const n of [...new Set([...first,...second].map(r=>r.run_no))].sort((x,y)=>x-y)){
