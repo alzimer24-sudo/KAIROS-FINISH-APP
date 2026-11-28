@@ -7,9 +7,9 @@
   connected:false,state:null,pendingUs:null,ready:false,recorded:false,
   activeRunId:null,seenStart:false,startAtMs:null,lastSeenAt:0,lastError:'',bib:null
  };
- let screen,liveUs=0; let lastNativeState=null,select,view,sub,controlBusy=false,permitView,confirmed=null;
+ let screen,liveUs=0; let lastNativeState=null,select,view,sub,controlBusy=false,permitView,confirmed=null,confirmedKey=null,consumedKey=null,nextConfirmed=null;
  const control=(endpoint,body='')=>window.AndroidHeltec.requestControl(endpoint,body);
- window.KAIROS_CONTROL=function(raw){try{const r=JSON.parse(raw);controlBusy=false;if(r.status!==200){if(permitView)permitView.textContent='Comando o lettura non confermati';return;}const d=JSON.parse(r.data);if(r.endpoint==='lookup'&&!r.post){if(d.pending){const a=M.roster().find(a=>Number(a.bib)===d.bib);controlBusy=true;control('lookup',new URLSearchParams({session:d.session,nonce:d.nonce,bib:d.bib,name:a?a.name:''}).toString());}else if(d.confirmed_bib===d.bib&&d.confirmed_nonce===d.nonce&&d.bib){confirmed=d.bib;if(H.state!==1)H.bib=confirmed;}}if(r.endpoint==='training'&&!r.post&&permitView)permitView.textContent=d.permit?'Consenso attivo · START da verificare':'STOP FINISH';}catch(e){controlBusy=false;}};
+ window.KAIROS_CONTROL=function(raw){try{const r=JSON.parse(raw);controlBusy=false;if(r.status!==200){if(permitView)permitView.textContent='Comando o lettura non confermati';return;}const d=JSON.parse(r.data);if(r.endpoint==='lookup'&&!r.post){if(d.pending){nextConfirmed=null;const a=M.roster().find(a=>Number(a.bib)===d.bib);controlBusy=true;control('lookup',new URLSearchParams({session:d.session,nonce:d.nonce,bib:d.bib,name:a?a.name:''}).toString());}else if(d.confirmed_bib===d.bib&&d.confirmed_nonce===d.nonce&&d.bib){confirmed=d.bib;confirmedKey=String(d.session)+':'+String(d.nonce);nextConfirmed={bib:d.bib,key:confirmedKey};if(H.state!==1)H.bib=confirmed;}else{nextConfirmed=null;}}if(r.endpoint==='training'&&!r.post&&permitView)permitView.textContent=d.permit?'Consenso attivo · START da verificare':'STOP FINISH';}catch(e){controlBusy=false;}};
  const fmt=us=>{
   const cs=Math.round(us/10000);
   return Math.floor(cs/6000)+':'+String(Math.floor(cs/100)%60).padStart(2,'0')+'.'+String(cs%100).padStart(2,'0');
@@ -32,11 +32,15 @@
  function renderDisplay(){
   if(!screen)return;
   const put=(id,v)=>{screen.querySelector('#'+id).textContent=v;};
-  const bib=H.state===1?H.bib:confirmed;
-  const a=M.roster().find(a=>Number(a.bib)===bib);
+  const bib=H.bib;
+  const active=M.runs().find(r=>r.id===H.activeRunId);
+  const a=active||M.roster().find(a=>Number(a.bib)===bib);
+  const next=H.connected&&nextConfirmed&&nextConfirmed.key!==consumedKey?nextConfirmed:null;
+  const nextAthlete=next&&M.roster().find(a=>Number(a.bib)===Number(next.bib));
   put('kd-link',H.connected?'FINISH COLLEGATO':'FINISH NON COLLEGATO');
-  put('kd-label',H.state===1?'ATLETA IN PISTA':H.state===3?'ARRIVO NON VALIDO':'PROSSIMO ATLETA');
-  put('kd-athlete',a?bib+' · '+a.name:'—');
+  put('kd-label',H.state===3?'ARRIVO NON VALIDO':H.state===2?'TEMPO ARRIVO':'ATLETA IN PISTA');
+  put('kd-athlete',(H.state===1||H.state===2)&&a?(active?active.bib:bib)+' · '+a.name:'—');
+  put('kd-next',next?(next.bib+' · '+(nextAthlete?nextAthlete.name:'Nome non disponibile')):'—');
   put('kd-time',H.state===1||H.state===2?fmt(liveUs).padStart(8,'0'):'00:00.00');
   const runs=M.runs().filter(r=>r.elapsed_us>0||r.elapsed_ms>0);
   const last=runs[runs.length-1];
@@ -74,7 +78,7 @@
   if(![0,1,2,3].includes(st)||!Number.isSafeInteger(us)||us<0)return;
   liveUs=us; H.connected=true;H.lastError='';H.lastSeenAt=Date.now();
   if(st===1 && lastNativeState!==1){
-   H.bib=confirmed; H.startAtMs=Date.now()-Math.floor(us/1000);
+   consumedKey=confirmedKey; H.bib=confirmed; H.startAtMs=Date.now()-Math.floor(us/1000);
    H.seenStart=true;H.pendingUs=null;H.ready=false;H.recorded=false;H.activeRunId=null;
   }
   if(st===2 && lastNativeState===1 && H.seenStart && us>0){
@@ -135,7 +139,7 @@
   }
   screen=document.createElement('section');
   screen.style.cssText='position:fixed;inset:0;z-index:99999;overflow:auto;background:#101b2d;color:#f4f7ff;padding:18px;box-sizing:border-box;font-family:system-ui';
-  screen.innerHTML='<header style="display:flex;justify-content:space-between;align-items:center"><strong>KAIROS · FINISH</strong><button id="kd-manage" style="background:#245b9e;color:#fff;border:0;border-radius:9px;padding:12px;font-weight:700">PASSA A KAIROS APP</button></header><p id="kd-link" style="font-size:13px"></p><div style="background:#192941;border-radius:16px;padding:20px;text-align:center"><div id="kd-label" style="color:#ffd84d;font-weight:800">ATLETA IN PISTA</div><h2 id="kd-athlete">—</h2><div id="kd-time" style="font-size:clamp(48px,13vw,96px);font-weight:800;font-variant-numeric:tabular-nums">00:00.00</div></div><div style="background:#173a35;border-radius:12px;padding:16px;margin-top:14px"><small>ULTIMO ARRIVO</small><h2 id="kd-last">—</h2></div><h3>Classifica locale</h3><div id="kd-rank"></div><div style="display:flex;gap:12px;margin-top:20px"><button id="kd-stop" style="flex:1;background:#a82935;color:white;padding:18px;border:0;border-radius:10px;font-weight:bold">STOP</button><button id="kd-go" style="flex:1;background:#18784d;color:white;padding:18px;border:0;border-radius:10px;font-weight:bold">CONSENSO</button></div><p id="kd-permit"></p><small>Archivio locale</small>';
+  screen.innerHTML='<header style="display:flex;justify-content:space-between;align-items:center"><strong>KAIROS · FINISH</strong><button id="kd-manage" style="background:#245b9e;color:#fff;border:0;border-radius:9px;padding:12px;font-weight:700">PASSA A KAIROS APP</button></header><p id="kd-link" style="font-size:13px"></p><div style="background:#192941;border-radius:16px;padding:20px;text-align:center"><div id="kd-label" style="color:#ffd84d;font-weight:800">ATLETA IN PISTA</div><h2 id="kd-athlete">—</h2><div id="kd-time" style="font-size:clamp(48px,13vw,96px);font-weight:800;font-variant-numeric:tabular-nums">00:00.00</div></div><div style="background:#192941;border-radius:12px;padding:12px 16px;margin-top:12px;text-align:center"><small style="color:#ffd84d;font-weight:700">PROSSIMO A PARTIRE</small><div id="kd-next" style="font-size:clamp(18px,5vw,28px);font-weight:700;margin-top:5px">—</div></div><div style="background:#173a35;border-radius:12px;padding:16px;margin-top:14px"><small>ULTIMO ARRIVO</small><h2 id="kd-last">—</h2></div><h3>Classifica locale</h3><div id="kd-rank"></div><div style="display:flex;gap:12px;margin-top:20px"><button id="kd-stop" style="flex:1;background:#a82935;color:white;padding:18px;border:0;border-radius:10px;font-weight:bold">STOP</button><button id="kd-go" style="flex:1;background:#18784d;color:white;padding:18px;border:0;border-radius:10px;font-weight:bold">CONSENSO</button></div><p id="kd-permit"></p><small>Archivio locale</small>';
   document.body.appendChild(screen);
   screen.querySelector('#kd-manage').onclick=()=>{screen.hidden=true;};
   const back=document.createElement('button');back.textContent='PASSA A KAIROS FINISH';back.style.cssText='position:fixed;bottom:8px;right:8px;z-index:99998;padding:12px;background:#ffd84d;color:#101b2d;border:0;border-radius:9px;font-weight:800';back.onclick=()=>{screen.hidden=false;renderDisplay();};document.body.appendChild(back);
