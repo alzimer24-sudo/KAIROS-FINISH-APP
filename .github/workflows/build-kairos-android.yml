@@ -31,3 +31,4 @@ jobs:
         with:
           name: KAIROS-FINISH-V14-TEST-APK
           path: android-finish/app/build/outputs/apk/debug/app-debug.apk
+# V14 build requested for compact home commit 5134cc2.
