@@ -748,9 +748,10 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   }
 
   function athleteTag(a) {
-    const best = bestFor(a.bib);
-    const total = state.runs.filter(r => r.bib === a.bib && r.status !== 'CANCELLED').length;
-    return `Prove ${total}${best != null ? ` · BEST ${fmt(best)}` : ''}`;
+    const runs=state.runs.filter(r=>(r.athlete_id&&a.athlete_id?r.athlete_id===a.athlete_id:r.bib===a.bib&&r.name===a.name)&&r.status!=='CANCELLED');
+    const times=runs.filter(r=>r.status==='FINISHED'&&Number.isFinite(r.elapsed_ms)).map(r=>r.elapsed_ms);
+    const best=times.length?Math.min(...times):null;
+    return `Prove ${runs.length}${best!=null?` · BEST ${fmt(best)}`:''}`;
   }
 
   function activeRunHtml(run, chosen, selectAttr) {
