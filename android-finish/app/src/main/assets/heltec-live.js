@@ -17,7 +17,7 @@
  function setView(){
   if(screen)renderDisplay(); if (!view)return;
   if (!H.connected){
-   view.textContent='HELTEC NON COLLEGATA · collega Wi-Fi KAIROS-FINISH';
+   view.textContent='HELTEC OFFLINE · Wi-Fi KAIROS-FINISH';
   }else if(H.state===0){
    view.textContent='HELTEC PRONTA · in attesa di START';
   }else if(H.state===1){
@@ -99,17 +99,17 @@
  };
  document.addEventListener('DOMContentLoaded',()=>{
   const banner=document.querySelector('.finish-test-banner');
-  if(banner)banner.innerHTML='<strong>KAIROS FINISH · HELTEC REALE · PROVA</strong><span>Gestione atleti e classifiche offline.</span>';
+  if(banner)banner.style.display='none';
   const bar=document.getElementById('demo-bar');if(bar)bar.style.display='none';
   const area=document.querySelector('.finish-kpis');
   if(area){
    const panel=document.createElement('section');
    panel.className='finish-card';
    panel.setAttribute('aria-label','Collegamento Heltec FINISH');
-   panel.innerHTML='<div class="finish-card-head"><h2>📡 HELTEC FINISH · WI-FI LOCALE</h2><span class="small"></span></div>'+
+   panel.innerHTML='<div class="finish-card-head"><h2>HELTEC FINISH</h2><span class="small"></span></div>'+
     '<div id="heltec-state" role="status" style="padding:12px 0;color:#ffd84d;font-weight:800">COLLEGAMENTO IN CORSO...</div>'+
-    '<p class="small">Il pettorale confermato da START viene associato automaticamente.</p>'+
-    '<div class="form-row"><select id="heltec-bib" aria-label="Pettorale da associare"><option value="">Carica concorrenti CSV...</option></select><button type="button" id="heltec-assign" class="blue">ASSOCIA PETTORALE</button></div>'+
+    
+    '<details class="finish-details"><summary>Associazione manuale di emergenza</summary><div class="form-row"><select id="heltec-bib" aria-label="Pettorale da associare"><option value="">Carica concorrenti CSV...</option></select><button type="button" id="heltec-assign" class="blue">ASSOCIA PETTORALE</button></div></details>'+
     '<p id="heltec-selection" class="small">Nessun pettorale associato.</p>'+
     '<p id="heltec-source" class="small">Heltec FINISH via Wi-Fi, senza Internet.</p>';
    area.before(panel);
