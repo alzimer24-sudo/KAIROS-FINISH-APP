@@ -450,6 +450,14 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
    t.roster=demo.roster.slice();
    trainings.push(t);return loadTraining(t.id);
   },
+  rename(id,name,date){
+   if(!REAL||!safeChange()||!archiveSave())return false;
+   const t=trainings.find(t=>t.id===id);if(!t)return false;
+   name=String(name||'').trim();
+   if(name.length<2||name.length>120||! /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)||Number.isNaN(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date){alert('Nome o data non validi');return false;}
+   const oldName=t.name,oldDate=t.date;t.name=name;t.date=date;
+   if(!archiveSave()){t.name=oldName;t.date=oldDate;alert('Salvataggio non riuscito');return false;}return true;
+  },
   select:loadTraining,
   exportCsv(){
    archiveSave();
@@ -526,7 +534,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     const box=document.createElement('section');box.className='finish-card';box.id='allenamenti';
     box.innerHTML='<div class="finish-card-head"><h2>📁 ALLENAMENTI OFFLINE</h2><span class="small">Archivio sul tablet · nessun invio CLOUD</span></div>'+
      '<p class="small">Crea un allenamento per ogni giornata o gruppo. Cambiando allenamento, lo storico resta salvato sul dispositivo.</p>'+
-     '<div class="form-row"><input id="training-search" type="search" placeholder="Cerca nome o data (AAAA-MM-GG)" aria-label="Cerca allenamento"></div><div class="form-row"><select id="training-select" aria-label="Allenamento attivo"></select><button class="blue" id="training-open" type="button">APRI</button></div>'+
+     '<div class="form-row"><input id="training-search" type="search" placeholder="Cerca nome o data (AAAA-MM-GG)" aria-label="Cerca allenamento"></div><div class="form-row"><select id="training-select" aria-label="Allenamento attivo"></select><button class="blue" id="training-open" type="button">APRI</button><button class="ghost" id="training-edit" type="button">MODIFICA</button></div>'+
      '<div class="form-row"><input id="training-name" maxlength="120" placeholder="Nome nuovo allenamento" aria-label="Nome allenamento">'+
      '<input type="date" id="training-date" aria-label="Data allenamento"><button class="primary" id="training-create" type="button">+ CREA ALLENAMENTO</button></div>'+
      '<p id="training-active" class="small" role="status"></p><button id="training-export" type="button" class="dark">ESPORTA ARCHIVIO ALLENAMENTI CSV</button>'+
@@ -547,6 +555,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     }
     box.querySelector('#training-open').onclick=()=>{if(window.KAIROS_TRAININGS.select(select.value)){refreshTraining();location.reload();}};
     box.querySelector('#training-create').onclick=()=>{if(window.KAIROS_TRAININGS.create(name.value,date.value)){refreshTraining();location.reload();}};
+    box.querySelector('#training-edit').onclick=()=>{
+     const t=window.KAIROS_TRAININGS.list().find(t=>t.id===select.value);if(!t)return;
+     const n=prompt('Nome allenamento:',t.name);if(n===null)return;
+     const d=prompt('Data (AAAA-MM-GG):',t.date);if(d===null)return;
+     if(window.KAIROS_TRAININGS.rename(t.id,n,d))refreshTraining();
+    };
     box.querySelector('#training-export').onclick=()=>window.KAIROS_TRAININGS.exportCsv();
     box.querySelector('#training-search').addEventListener('input',refreshTraining);
     refreshTraining();
