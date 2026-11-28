@@ -389,10 +389,21 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
    legacy.mode=demo.mode;legacy.min_start_gap_sec=demo.min_start_gap_sec;
    trainings=[legacy];activeTrainingId=legacy.id;
   }
+  // Legacy identities are session-scoped; never infer identity from bib alone across sessions.
+  for(const t of trainings){
+   t.roster=t.roster.map(a=>({...a,athlete_id:a.athlete_id||newAthleteId()}));
+   t.runs=t.runs.map(r=>{const matches=t.roster.filter(a=>a.bib===r.bib&&a.name===r.name);return {...r,athlete_id:r.athlete_id||(matches.length===1?matches[0].athlete_id:null)};});
+  }
   const first=trainings.find(t=>t.id===activeTrainingId)||trainings[0];
   activeTrainingId=first.id;
   demo.roster=first.roster.slice();demo.runs=first.runs.slice();demo.mode=first.mode;
   demo.min_start_gap_sec=first.min_start_gap_sec;
+  archiveSave();
+ }
+ function newAthleteId(){
+  const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+  const h=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+  return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
  }
  function archiveSave(){
   if(!REAL)return true;
@@ -456,8 +467,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
    if(!REAL) return null;
    const athlete=demo.roster.find(a=>a.bib===Number(bib));
    if(!athlete||demo.runs.some(r=>r.status==='RUNNING'))return null;
-   const run_no=1+demo.runs.filter(r=>r.bib===athlete.bib&&r.status!=='CANCELLED').reduce((m,r)=>Math.max(m,r.run_no),0);
-   const run={id:'heltec-'+Date.now()+'-'+athlete.bib,bib:athlete.bib,name:athlete.name,cat:athlete.cat,run_no,status:'RUNNING',start_ms:timestampMs,finish_ms:null,elapsed_ms:null,early_start:false,source:'HELTEC_CANDIDATE'};
+   const run_no=1+demo.runs.filter(r=>(r.athlete_id? r.athlete_id===athlete.athlete_id : r.bib===athlete.bib&&r.name===athlete.name)&&r.status!=='CANCELLED').reduce((m,r)=>Math.max(m,r.run_no),0);
+   const run={id:'heltec-'+Date.now()+'-'+athlete.bib,bib:athlete.bib,athlete_id:athlete.athlete_id,name:athlete.name,cat:athlete.cat,run_no,status:'RUNNING',start_ms:timestampMs,finish_ms:null,elapsed_ms:null,early_start:false,source:'HELTEC_CANDIDATE'};
    demo.runs.push(run);demo.revision++;persist();return run;
   }
  };
@@ -498,7 +509,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
    } else if(path==='/api/roster'){
      if(!Array.isArray(body.roster)||body.roster.some(a=>!Number.isSafeInteger(Number(a.bib))||Number(a.bib)<=0||!String(a.name||'').trim())||new Set(body.roster.map(a=>Number(a.bib))).size!==body.roster.length){error='Lista atleti non valida o pettorali duplicati';}
      else if(REAL&&!safeChange()){error='Prova in corso';}
-     else {demo.roster=body.roster.map(a=>({...a,bib:Number(a.bib),name:String(a.name).trim()}));if(Number.isFinite(body.countdown_sec))demo.min_start_gap_sec=body.countdown_sec;if(!REAL)demo.runs=[];}
+     else {demo.roster=body.roster.map(a=>({...a,bib:Number(a.bib),name:String(a.name).trim(),athlete_id:a.athlete_id||newAthleteId()}));if(Number.isFinite(body.countdown_sec))demo.min_start_gap_sec=body.countdown_sec;if(!REAL)demo.runs=[];}
    } else if(path==='/api/start_gap'){demo.min_start_gap_sec=body.seconds;
    } else if(path==='/api/mode'){demo.mode=body.mode;
    } else if(path==='/api/reset_results'){demo.runs=[];
@@ -1121,7 +1132,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
         if(!confirm('Importare '+roster.length+' atleti?\n'+preview))return;
         if(confirm('Aggiungere/aggiornare alla lista attuale? OK = unisci; Annulla = scegli se sostituire.')){
           const merged=new Map(state.roster.map(a=>[a.bib,a]));
-          roster.forEach(a=>merged.set(a.bib,{...merged.get(a.bib),...a}));
+          roster.forEach(a=>{const old=merged.get(a.bib);merged.set(a.bib,{...a,athlete_id:old&&old.name.trim().toLowerCase()===a.name.trim().toLowerCase()?old.athlete_id:undefined});});
           roster=[...merged.values()];
         }else if(!confirm('Sostituire tutta la lista? I risultati locali restano salvati.'))return;
         const countdown_sec = selectedCountdown();
