@@ -438,7 +438,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   return true;
  }
  window.KAIROS_TRAININGS={
-  list:()=>trainings.map(t=>({id:t.id,name:t.name,date:t.date,count:t.runs.length,active:t.id===activeTrainingId})),
+  list:()=>trainings.map(t=>({id:t.id,name:t.name,date:t.date,count:t.runs.length,publication_status:t.publication_status||'draft',active:t.id===activeTrainingId})),
   current:()=>activeTrainingId,
   create(name,date){
    if(!REAL||!safeChange())return false;
@@ -453,6 +453,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   rename(id,name,date){
    if(!REAL||!safeChange()||!archiveSave())return false;
    const t=trainings.find(t=>t.id===id);if(!t)return false;
+   if(t.publication_status&&t.publication_status!=='draft'){alert('Allenamento bloccato: pubblicazione in corso o definitiva.');return false;}
    name=String(name||'').trim();
    if(name.length<2||name.length>120||! /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)||Number.isNaN(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date){alert('Nome o data non validi');return false;}
    const oldName=t.name,oldDate=t.date;t.name=name;t.date=date;
@@ -547,7 +548,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
      const q=box.querySelector('#training-search').value.trim().toLowerCase();
      for(const t of window.KAIROS_TRAININGS.list().filter(t=>(t.date+' '+t.name).toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date))){
       const opt=document.createElement('option');
-      opt.value=t.id;opt.textContent=t.date+' · '+t.name+' ('+t.count+' prove)';select.appendChild(opt);
+      opt.value=t.id;opt.textContent=t.date+' · '+t.name+' ('+t.count+' prove) · '+(t.publication_status==='published'?'PUBBLICATO':t.publication_status==='publishing'?'IN CARICAMENTO':'BOZZA OFFLINE');select.appendChild(opt);
      }
      if(Array.from(select.options).some(o=>o.value===window.KAIROS_TRAININGS.current()))select.value=window.KAIROS_TRAININGS.current();
      const t=window.KAIROS_TRAININGS.list().find(t=>t.active);
