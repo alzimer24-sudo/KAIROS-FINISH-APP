@@ -2,6 +2,8 @@ name: KAIROS FINISH Android APK (prova)
 on:
   workflow_dispatch:
   push:
+    branches-ignore:
+      - app-v14-gestionale
     paths:
       - 'android-finish/**'
       - '.github/workflows/build-kairos-android.yml'
@@ -28,5 +30,5 @@ jobs:
         run: gradle -p android-finish --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: KAIROS-FINISH-V13-TEST-APK
+          name: KAIROS-FINISH-V14-TEST-APK
           path: android-finish/app/build/outputs/apk/debug/app-debug.apk
