@@ -496,7 +496,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
      const r=demo.runs.find(r=>r.id===body.run_id);
      if(r){r.status='RUNNING';r.finish_ms=null;r.elapsed_ms=null;}else error='Prova non trovata';
    } else if(path==='/api/roster'){
-     demo.roster=body.roster;demo.min_start_gap_sec=body.countdown_sec;demo.runs=[];
+     if(!Array.isArray(body.roster)||body.roster.some(a=>!Number.isSafeInteger(Number(a.bib))||Number(a.bib)<=0||!String(a.name||'').trim())||new Set(body.roster.map(a=>Number(a.bib))).size!==body.roster.length){error='Lista atleti non valida o pettorali duplicati';}
+     else if(REAL&&!safeChange()){error='Prova in corso';}
+     else {demo.roster=body.roster.map(a=>({...a,bib:Number(a.bib),name:String(a.name).trim()}));if(Number.isFinite(body.countdown_sec))demo.min_start_gap_sec=body.countdown_sec;if(!REAL)demo.runs=[];}
    } else if(path==='/api/start_gap'){demo.min_start_gap_sec=body.seconds;
    } else if(path==='/api/mode'){demo.mode=body.mode;
    } else if(path==='/api/reset_results'){demo.runs=[];
