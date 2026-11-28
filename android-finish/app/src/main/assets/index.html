@@ -299,6 +299,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:6px 16px 24px
  <a href="#classifiche">▤ <span>CLASSIFICHE</span></a>
  <a href="#analisi">⇄ <span>CONFRONTI</span></a>
  <a href="/analisi.html#daily-report-panel">▧ <span>GIORNATA</span></a>
+ <a href="#cloud">☁ <span>CLOUD</span></a>
  <a href="#impostazioni">⚙ <span>IMPOSTAZIONI</span></a>
 </nav>
 <main class="finish-main">
@@ -337,6 +338,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:6px 16px 24px
  <section id="analisi" class="finish-card"><div class="finish-card-head"><h2>Analisi prestazioni</h2></div><div class="form-row"><select id="analysis-training" aria-label="Allenamento"></select><select id="analysis-athlete" aria-label="Primo atleta"></select><select id="analysis-other" multiple size="5" aria-label="Altri atleti da confrontare"></select></div><p class="small">Seleziona un atleta principale e fino a quattro altri atleti.</p><button id="analysis-export" type="button" class="dark">ESPORTA ANALISI CSV</button><div id="analysis-results" style="overflow-x:auto"></div></section>
  <section id="classifiche" class="finish-card"><div class="finish-card-head"><h2>Classifiche</h2></div><div class="form-row"><select id="rank-training" aria-label="Allenamento"></select><select id="rank-run" aria-label="Manche"></select><select id="rank-cat" aria-label="Categoria"></select></div><p class="small">Tempi registrati localmente; precisione da verificare.</p><div style="overflow-x:auto"><table><thead><tr><th>POS</th><th>PETT.</th><th>ATLETA</th><th>TEMPO</th><th>DISTACCO</th></tr></thead><tbody id="rank-body"></tbody></table></div><button id="rank-export" type="button" class="dark">ESPORTA CLASSIFICA CSV</button></section>
  <section id="atleti" class="finish-card"><div class="finish-card-head"><div><div class="section-overline">GESTIONE OFFLINE</div><h2>Atleti</h2></div></div><div class="row"><b>LISTA ATLETI</b><a href="#" id="export-roster" class="section-link">ESPORTA CSV ↓</a></div><input id="athlete-search" type="search" placeholder="Cerca nome, pettorale o categoria" aria-label="Cerca atleta"><div id="roster-list" class="roster-list"></div><div class="form-row"><button id="add-athlete" class="dark">+ ATLETA</button><button id="remove-athlete" class="ghost">− ATLETA</button><label class="file-upload">IMPORTA CSV <input id="import-csv" type="file" accept=".csv,text/csv"></label></div><p class="small">CSV: pettorale,nome,categoria. Prepara qui la lista prima dell'allenamento.</p></section>
+ <section id="cloud" class="finish-card"><div class="finish-card-head"><h2>KAIROS CLOUD</h2></div><p class="small">Servizio non ancora configurato. Gli allenamenti rimangono sul dispositivo.</p><p id="cloud-network" class="small"></p><p id="cloud-count" role="status"></p><div id="cloud-list"></div><button type="button" class="blue" disabled>PUBBLICA SUL CLOUD</button><p class="small">La pubblicazione definitiva renderà immodificabili i dati della giornata. Nessun dato viene inviato in questa versione.</p></section>
  <section id="impostazioni" class="finish-card finish-settings"><div class="finish-card-head"><div><div class="section-overline">PREPARAZIONE</div><h2>Impostazioni</h2></div><a href="/start.html" class="section-link">VAI A START ›</a></div>
   <details class="finish-details"><summary>Modalità allenamento / gara <span>▾</span></summary><div class="details-content"><div class="form-row"><select id="mode-select" aria-label="Modalità sessione"><option value="training">Allenamento</option><option value="race">Gara</option></select><button id="mode-button" class="blue">APPLICA</button></div><p class="small">Modalità condivisa con la postazione Start. <span id="mode-label">Allenamento</span></p></div></details>
   <details class="finish-details"><summary>Countdown Start <span>▾</span></summary><div class="details-content"><div class="setup-countdown"><label for="gap-input"><strong>COUNTDOWN DOPO IL SECONDO OK</strong><br><span class="small">Durata per tutti i pettorali; la partenza effettiva dipende soltanto dal cancelletto.</span></label><div class="form-row"><input id="gap-input" type="number" min="1" max="600" step="1" value="30"><button id="gap-save" class="blue">SALVA SECONDI</button></div><div class="presets"><button type="button" class="ghost" data-gap-preset="15">15 s</button><button type="button" class="ghost" data-gap-preset="30">30 s</button><button type="button" class="ghost" data-gap-preset="45">45 s</button><button type="button" class="ghost" data-gap-preset="60">60 s</button></div></div></div></details>
@@ -678,6 +680,19 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
      labels.forEach((label,i)=>{const p=document.createElement('span');p.style.color=colors[i];p.textContent=' ● '+label+' ';out.appendChild(p);});
     }
     tr.addEventListener('change',filters);a.addEventListener('change',draw);b.addEventListener('change',draw);document.querySelectorAll('a[href="#analisi"]').forEach(el=>el.addEventListener('click',filters));filters();
+   }
+   if(REAL){
+    function refreshCloud(){
+     const items=window.KAIROS_TRAININGS.list();
+     document.getElementById('cloud-network').textContent='Connessione Cloud: non configurata';
+     document.getElementById('cloud-count').textContent='Bozze offline: '+items.filter(t=>t.publication_status==='draft').length+' · Pubblicati: '+items.filter(t=>t.publication_status==='published').length;
+     const list=document.getElementById('cloud-list');list.replaceChildren();
+     for(const t of items.sort((a,b)=>b.date.localeCompare(a.date))){
+      const row=document.createElement('div');row.className='item';
+      row.textContent=t.date+' · '+t.name+' · '+t.count+' prove · '+(t.publication_status==='published'?'PUBBLICATO':t.publication_status==='publishing'?'IN CARICAMENTO':'BOZZA OFFLINE');list.appendChild(row);
+     }
+    }
+    document.querySelectorAll('a[href="#cloud"]').forEach(a=>a.addEventListener('click',refreshCloud));refreshCloud();
    }
    const button=document.getElementById('demo-start');
    if(REAL && button)button.disabled=true;
