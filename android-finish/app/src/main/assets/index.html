@@ -297,7 +297,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:6px 16px 24px
  <a href="#atleti">♟ <span>ATLETI</span></a>
  <a href="#allenamenti">▣ <span>ALLENAMENTI</span></a>
  <a href="#classifiche">▤ <span>CLASSIFICHE</span></a>
- <a href="/analisi.html#confronto-multiplo">⇄ <span>CONFRONTI</span></a>
+ <a href="#analisi">⇄ <span>CONFRONTI</span></a>
  <a href="/analisi.html#daily-report-panel">▧ <span>GIORNATA</span></a>
  <a href="#impostazioni">⚙ <span>IMPOSTAZIONI</span></a>
 </nav>
@@ -331,9 +331,10 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:6px 16px 24px
  </div>
  <section class="finish-shortcuts" aria-label="Altre funzioni">
   <a href="#classifiche"><span class="shortcut-icon">▤</span><span><strong>Classifiche</strong><small>Manche e migliori personali</small></span><b>›</b></a>
-  <a href="/analisi.html#confronto-multiplo"><span class="shortcut-icon">⇄</span><span><strong>Confronti multipli</strong><small>Qualsiasi atleta e manche</small></span><b>›</b></a>
+  <a href="#analisi"><span class="shortcut-icon">⇄</span><span><strong>Confronti multipli</strong><small>Qualsiasi atleta e manche</small></span><b>›</b></a>
   <a href="/analisi.html#daily-report-panel"><span class="shortcut-icon">▧</span><span><strong>Report e meteo</strong><small>Temperatura, umidità e note</small></span><b>›</b></a>
  </section>
+ <section id="analisi" class="finish-card"><div class="finish-card-head"><h2>Analisi prestazioni</h2></div><div class="form-row"><select id="analysis-training" aria-label="Allenamento"></select><select id="analysis-athlete" aria-label="Primo atleta"></select><select id="analysis-other" aria-label="Secondo atleta"></select></div><div id="analysis-results" style="overflow-x:auto"></div></section>
  <section id="classifiche" class="finish-card"><div class="finish-card-head"><h2>Classifiche</h2></div><div class="form-row"><select id="rank-training" aria-label="Allenamento"></select><select id="rank-run" aria-label="Manche"></select><select id="rank-cat" aria-label="Categoria"></select></div><p class="small">Tempi registrati localmente; precisione da verificare.</p><div style="overflow-x:auto"><table><thead><tr><th>POS</th><th>PETT.</th><th>ATLETA</th><th>TEMPO</th><th>DISTACCO</th></tr></thead><tbody id="rank-body"></tbody></table></div><button id="rank-export" type="button" class="dark">ESPORTA CLASSIFICA CSV</button></section>
  <section id="atleti" class="finish-card"><div class="finish-card-head"><div><div class="section-overline">GESTIONE OFFLINE</div><h2>Atleti</h2></div></div><div class="row"><b>LISTA ATLETI</b><a href="#" id="export-roster" class="section-link">ESPORTA CSV ↓</a></div><input id="athlete-search" type="search" placeholder="Cerca nome, pettorale o categoria" aria-label="Cerca atleta"><div id="roster-list" class="roster-list"></div><div class="form-row"><button id="add-athlete" class="dark">+ ATLETA</button><button id="remove-athlete" class="ghost">− ATLETA</button><label class="file-upload">IMPORTA CSV <input id="import-csv" type="file" accept=".csv,text/csv"></label></div><p class="small">CSV: pettorale,nome,categoria. Prepara qui la lista prima dell'allenamento.</p></section>
  <section id="impostazioni" class="finish-card finish-settings"><div class="finish-card-head"><div><div class="section-overline">PREPARAZIONE</div><h2>Impostazioni</h2></div><a href="/start.html" class="section-link">VAI A START ›</a></div>
@@ -621,6 +622,30 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     document.getElementById('rank-export').onclick=()=>{drawRank();if(rankRows.length)saveCsv('kairos_classifica.csv',[['allenamento_id','manche','categoria','posizione','pettorale','atleta','tempo_secondi','distacco_secondi'],...rankRows.map(r=>[tr.value,man.value,cat.value,...r])]);};
     tr.addEventListener('change',rankFilters);man.addEventListener('change',drawRank);cat.addEventListener('change',drawRank);
     document.querySelectorAll('a[href="#classifiche"]').forEach(a=>a.addEventListener('click',rankFilters));rankFilters();
+   }
+   if(REAL){
+    const tr=document.getElementById('analysis-training'),a=document.getElementById('analysis-athlete'),b=document.getElementById('analysis-other'),out=document.getElementById('analysis-results');
+    const key=r=>r.athlete_id||JSON.stringify([r.bib,r.name]);
+    const option=(el,v,label)=>{const o=document.createElement('option');o.value=v;o.textContent=label;el.appendChild(o);};
+    for(const t of window.KAIROS_TRAININGS.list())option(tr,t.id,t.date+' · '+t.name);
+    tr.value=window.KAIROS_TRAININGS.current();
+    function filters(){
+     a.replaceChildren();b.replaceChildren();option(b,'','Nessun confronto');
+     const athletes=new Map();for(const r of window.KAIROS_TRAININGS.results(tr.value))athletes.set(key(r),r.name+' (#'+r.bib+')');
+     for(const [id,name] of athletes){option(a,id,name);option(b,id,name);}draw();
+    }
+    function draw(){
+     out.replaceChildren();const runs=window.KAIROS_TRAININGS.results(tr.value).filter(r=>r.status==='FINISHED'&&Number.isFinite(r.elapsed_ms)&&r.elapsed_ms>0);
+     const first=runs.filter(r=>key(r)===a.value),second=runs.filter(r=>key(r)===b.value);
+     const table=document.createElement('table');const head=table.insertRow();for(const label of ['Manche','Atleta A','Atleta B','B − A']){const th=document.createElement('th');th.textContent=label;head.appendChild(th);}
+     const fmt=r=>r?(r.elapsed_ms/1000).toFixed(2)+' s':'—';
+     for(const n of [...new Set([...first,...second].map(r=>r.run_no))].sort((x,y)=>x-y)){
+      const x=first.find(r=>r.run_no===n),y=second.find(r=>r.run_no===n);const row=table.insertRow();
+      for(const v of [n,fmt(x),fmt(y),x&&y?((y.elapsed_ms-x.elapsed_ms)/1000).toFixed(2)+' s':'—'])row.insertCell().textContent=v;
+     }
+     if(!first.length&&!second.length){out.textContent='Nessun tempo disponibile';return;}out.appendChild(table);
+    }
+    tr.addEventListener('change',filters);a.addEventListener('change',draw);b.addEventListener('change',draw);document.querySelectorAll('a[href="#analisi"]').forEach(el=>el.addEventListener('click',filters));filters();
    }
    const button=document.getElementById('demo-start');
    if(REAL && button)button.disabled=true;
