@@ -32,7 +32,10 @@ public class MainActivity extends Activity {
   private final ExecutorService io = Executors.newSingleThreadExecutor();
   private final ExecutorService cloudIo = Executors.newSingleThreadExecutor();
   private final AtomicBoolean cloudBusy = new AtomicBoolean(false);
-  private String cloudToken = null;
+  private volatile String cloudToken = null;
+  private String oauthVerifier, oauthRequest;
+  private long oauthStarted;
+  private static final String CLOUD_REDIRECT = "it.kairos.finish://auth/callback";
   private static final String CLOUD_URL = "https://scjjjawgzmftsyetthip.supabase.co";
   private static final String CLOUD_KEY = "sb_publishable_yBhAeCtKVXmHC6f2R8v6ag_mYFv5Wau";
   private final AtomicBoolean fetching = new AtomicBoolean(false);
@@ -85,8 +88,54 @@ public class MainActivity extends Activity {
       sendJs("KAIROS_CLOUD_REPLY",result.toString());
     } catch(Exception ignored) {}
   }
+  private static String base64Url(byte[] bytes) {
+    return android.util.Base64.encodeToString(bytes, android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING | android.util.Base64.NO_WRAP);
+  }
+  private void beginGoogle(String id) {
+    runOnUiThread(()->{
+      try {
+        if(cloudBusy.get()){cloudReply(id,409,"Operazione Cloud in corso");return;}
+        if(oauthRequest!=null)cloudReply(oauthRequest,400,"Accesso precedente annullato");
+        cloudToken=null;
+        byte[] random=new byte[32];new java.security.SecureRandom().nextBytes(random);
+        oauthVerifier=base64Url(random);oauthRequest=id;oauthStarted=android.os.SystemClock.elapsedRealtime();
+        String challenge=base64Url(java.security.MessageDigest.getInstance("SHA-256").digest(oauthVerifier.getBytes(StandardCharsets.US_ASCII)));
+        Uri target=Uri.parse(CLOUD_URL+"/auth/v1/authorize").buildUpon()
+          .appendQueryParameter("provider","google")
+          .appendQueryParameter("redirect_to",CLOUD_REDIRECT)
+          .appendQueryParameter("code_challenge",challenge)
+          .appendQueryParameter("code_challenge_method","s256")
+          .appendQueryParameter("prompt","select_account").build();
+        startActivity(new Intent(Intent.ACTION_VIEW,target));
+      }catch(Exception e){oauthVerifier=null;oauthRequest=null;cloudReply(id,0,"Impossibile aprire Google");}
+    });
+  }
+  @Override protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    Uri uri=intent.getData();
+    if(uri==null||!"it.kairos.finish".equals(uri.getScheme())||!"auth".equals(uri.getHost())||!"/callback".equals(uri.getPath()))return;
+    String verifier=oauthVerifier,id=oauthRequest;
+    oauthVerifier=null;oauthRequest=null;
+    if(id==null||verifier==null)return;
+    String code=uri.getQueryParameter("code");
+    if(code==null||code.isEmpty()||code.length()>2048||android.os.SystemClock.elapsedRealtime()-oauthStarted>600000){
+      cloudReply(id,400,"Accesso Google annullato o scaduto");return;
+    }
+    try{
+      JSONObject payload=new JSONObject();payload.put("auth_code",code);payload.put("code_verifier",verifier);
+      performCloud(id,"exchange",payload.toString());
+    }catch(Exception e){cloudReply(id,400,"Accesso Google non riuscito");}
+  }
   public class CloudBridge {
     @JavascriptInterface public void request(String id, String action, String body) {
+      if(id==null||id.length()>80||action==null||body==null)return;
+      if("google".equals(action)){beginGoogle(id);return;}
+      if("logout".equals(action))runOnUiThread(()->{oauthVerifier=null;oauthRequest=null;});
+      if(!"groups".equals(action)&&!"license".equals(action)&&!"logout".equals(action))return;
+      performCloud(id,action,body);
+    }
+  }
+  private void performCloud(String id, String action, String body) {
       if(id==null || id.length()>80 || action==null || body==null || body.length()>2000000) return;
       if(!cloudBusy.compareAndSet(false,true)){cloudReply(id,409,"Operazione Cloud gia in corso");return;}
       cloudIo.submit(()->{
@@ -96,12 +145,12 @@ public class MainActivity extends Activity {
           String path;
           boolean post=true;
           switch(action){
-            case "login": path="/auth/v1/token?grant_type=password";cloudToken=null;break;
+            case "exchange": path="/auth/v1/token?grant_type=pkce";cloudToken=null;break;
             case "groups": path="/rest/v1/kairos_groups?select=id,name,organization_id,kairos_organizations(name)&order=name.asc";post=false;break;
             case "license": path="/rest/v1/rpc/kairos_license_status";break;
             default: cloudReply(id,400,"Operazione non disponibile");return;
           }
-          if(!"login".equals(action)&&cloudToken==null){cloudReply(id,401,"Accedi nuovamente");return;}
+          if(!"exchange".equals(action)&&cloudToken==null){cloudReply(id,401,"Accedi nuovamente");return;}
           ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
           Network internet=null;
           if(cm!=null){
@@ -118,7 +167,7 @@ public class MainActivity extends Activity {
           con.setInstanceFollowRedirects(false);con.setConnectTimeout(12000);con.setReadTimeout(30000);con.setUseCaches(false);
           con.setRequestProperty("apikey",CLOUD_KEY);
           con.setRequestProperty("Accept","application/json");
-          if(!"login".equals(action))con.setRequestProperty("Authorization","Bearer "+cloudToken);
+          if(!"exchange".equals(action))con.setRequestProperty("Authorization","Bearer "+cloudToken);
           if(post){
             con.setRequestMethod("POST");con.setDoOutput(true);con.setRequestProperty("Content-Type","application/json");
             byte[] bytes=body.getBytes(StandardCharsets.UTF_8);
@@ -131,7 +180,7 @@ public class MainActivity extends Activity {
           if(input!=null)try(BufferedReader reader=new BufferedReader(new InputStreamReader(input,StandardCharsets.UTF_8))){
             char[] buf=new char[4096];for(int n;(n=reader.read(buf))!=-1;){data.append(buf,0,n);if(data.length()>2000000)throw new Exception("Risposta eccessiva");}
           }
-          if("login".equals(action)){
+          if("exchange".equals(action)){
             if(status>=200&&status<300){
               JSONObject json=new JSONObject(data.toString());
               String token=json.optString("access_token","");
@@ -139,7 +188,7 @@ public class MainActivity extends Activity {
               cloudToken=token;
               JSONObject safe=new JSONObject();safe.put("email",json.getJSONObject("user").optString("email",""));
               cloudReply(id,status,safe.toString());
-            }else cloudReply(id,status,"Accesso non riuscito. Verifica email e password.");
+            }else cloudReply(id,status,"Accesso Google non riuscito. Riprova.");
           }else{
             if(status==401)cloudToken=null;
             cloudReply(id,status,data.toString());
@@ -147,7 +196,6 @@ public class MainActivity extends Activity {
         } catch(Exception e){cloudReply(id,0,"Connessione Cloud non riuscita");}
         finally{if(con!=null)con.disconnect();cloudBusy.set(false);}
       });
-    }
   }
 
   public class HeltecBridge {
