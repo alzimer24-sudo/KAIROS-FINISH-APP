@@ -418,6 +418,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
    return true;
   }catch(_){return false;}
  }
+ function isLocked(){const t=trainings.find(t=>t.id===activeTrainingId);return REAL&&!!t?.publication_status&&t.publication_status!=='draft';}
  function safeChange(){
   if(demo.runs.some(r=>r.status==='RUNNING')){alert('Concludi o annulla prima la prova in corso.');return false;}
   const h=window.KAIROS_HELTEC;
@@ -466,6 +467,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
    const valid=runs.filter(r=>r.status==='FINISHED'&&Number.isFinite(r.elapsed_ms)&&r.elapsed_ms>0);
    return {athletes:roster.length,completed:valid.length,dnf:runs.filter(r=>r.status==='DNF').length,best:valid.length?Math.min(...valid.map(r=>r.elapsed_ms)):null};
   },
+  results(id){
+   const t=trainings.find(t=>t.id===id);return t?JSON.parse(JSON.stringify(t.id===activeTrainingId?demo.runs:t.runs)):[];
+  },
   select:loadTraining,
   exportCsv(){
    archiveSave();
@@ -482,7 +486,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   roster:()=>demo.roster.slice(),
   runs:()=>demo.runs.slice(),
   addStart(bib,timestampMs){
-   if(!REAL) return null;
+   if(!REAL||isLocked()) return null;
    const athlete=demo.roster.find(a=>a.bib===Number(bib));
    if(!athlete||demo.runs.some(r=>r.status==='RUNNING'))return null;
    const run_no=1+demo.runs.filter(r=>(r.athlete_id? r.athlete_id===athlete.athlete_id : r.bib===athlete.bib&&r.name===athlete.name)&&r.status!=='CANCELLED').reduce((m,r)=>Math.max(m,r.run_no),0);
@@ -511,6 +515,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
    const path=String(input).split('?')[0];
    const body=options.body ? JSON.parse(options.body) : {};
    let error='';
+   if(isLocked()&&!['/api/state','/api/heartbeat'].includes(path))return new Response(JSON.stringify({error:'Allenamento definitivo: modifiche bloccate'}),{status:409,headers:{'Content-Type':'application/json'}});
    if(path==='/api/finish'||path==='/api/dnf'||path==='/api/cancel_start'){
     const r=demo.runs.find(r=>r.id===body.run_id&&r.status==='RUNNING');
     if(!r)error='Prova non trovata';else{
@@ -545,7 +550,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
      '<div class="form-row"><input id="training-search" type="search" placeholder="Cerca nome o data (AAAA-MM-GG)" aria-label="Cerca allenamento"></div><div class="form-row"><select id="training-select" aria-label="Allenamento attivo"></select><button class="blue" id="training-open" type="button">APRI</button><button class="ghost" id="training-edit" type="button">MODIFICA</button></div>'+
      '<div class="form-row"><input id="training-name" maxlength="120" placeholder="Nome nuovo allenamento" aria-label="Nome allenamento">'+
      '<input type="date" id="training-date" aria-label="Data allenamento"><button class="primary" id="training-create" type="button">+ CREA ALLENAMENTO</button></div>'+
-     '<p id="training-summary" class="small" role="status"></p><p id="training-active" class="small" role="status"></p><button id="training-export" type="button" class="dark">ESPORTA ARCHIVIO ALLENAMENTI CSV</button>'+
+     '<details><summary>Risultati della giornata</summary><div id="training-results"></div></details><p id="training-summary" class="small" role="status"></p><p id="training-active" class="small" role="status"></p><button id="training-export" type="button" class="dark">ESPORTA ARCHIVIO ALLENAMENTI CSV</button>'+
      '<p class="small">I risultati non vengono eliminati alla creazione di un nuovo allenamento. Conserva una copia CSV di sicurezza.</p>';
     area.before(box);
     const select=box.querySelector('#training-select'),date=box.querySelector('#training-date'),name=box.querySelector('#training-name');
@@ -564,6 +569,14 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     }
     function showSummary(){
      const t=window.KAIROS_TRAININGS.summary(select.value);
+     const results=box.querySelector('#training-results');results.replaceChildren();
+     for(const r of window.KAIROS_TRAININGS.results(select.value)){
+      const line=document.createElement('div');line.className='item';
+      line.textContent='#'+r.bib+' '+r.name+' · Manche '+r.run_no+' · '+(r.status==='FINISHED'&&Number.isFinite(r.elapsed_ms)?(r.elapsed_ms/1000).toFixed(3)+' s':r.status);
+      results.appendChild(line);
+     }
+     if(!results.childElementCount)results.textContent='Nessun risultato registrato';
+
      box.querySelector('#training-summary').textContent=t?'Atleti: '+t.athletes+' · Arrivi: '+t.completed+' · DNF: '+t.dnf+' · Miglior tempo: '+(t.best===null?'—':(t.best/1000).toFixed(3)+' s'):'Nessun allenamento selezionato';
     }
     select.addEventListener('change',showSummary);
