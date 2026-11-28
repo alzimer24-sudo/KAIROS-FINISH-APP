@@ -653,6 +653,22 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
       for(const v of [n,fmt(x),fmt(y),x&&y?((y.elapsed_ms-x.elapsed_ms)/1000).toFixed(2)+' s':'—'])row.insertCell().textContent=v;
      }
      if(!first.length&&!second.length){out.textContent='Nessun tempo disponibile';return;}out.appendChild(table);
+     const all=[...first,...second];if(!all.length)return;
+     const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+     svg.setAttribute('viewBox','0 0 640 280');svg.setAttribute('width','100%');svg.setAttribute('role','img');svg.setAttribute('aria-label','Grafico tempi per manche');
+     const min=Math.min(...all.map(r=>r.elapsed_ms)),max=Math.max(...all.map(r=>r.elapsed_ms)),lo=min-100,hi=max+100;
+     const last=Math.max(1,...all.map(r=>r.run_no));
+     const x=n=>65+(n-1)/Math.max(1,last-1)*550,y=v=>20+(v-lo)/(hi-lo)*215;
+     function node(tag,attrs,label){const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));if(label!==undefined)el.textContent=label;svg.appendChild(el);return el;}
+     for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;node('line',{x1:65,x2:615,y1:y(v),y2:y(v),stroke:'#64748b','stroke-opacity':0.5});node('text',{x:60,y:y(v)+4,'text-anchor':'end',fill:'currentColor','font-size':12},(v/1000).toFixed(2)+' s');}
+     for(const n of [...new Set(all.map(r=>r.run_no))].sort((a,b)=>a-b))node('text',{x:x(n),y:255,'text-anchor':'middle',fill:'currentColor','font-size':12},n);
+     for(const [series,color] of [[first,'#69b9ff'],[second,'#ffc46b']]){
+      const ordered=series.slice().sort((a,b)=>a.run_no-b.run_no);
+      if(ordered.length)node('polyline',{points:ordered.map(r=>x(r.run_no)+','+y(r.elapsed_ms)).join(' '),fill:'none',stroke:color,'stroke-width':3});
+      for(const r of ordered)node('circle',{cx:x(r.run_no),cy:y(r.elapsed_ms),r:4,fill:color});
+     }
+     node('text',{x:340,y:275,'text-anchor':'middle',fill:'currentColor','font-size':12},'Manche · tempi più veloci in alto');
+     out.appendChild(svg);
     }
     tr.addEventListener('change',filters);a.addEventListener('change',draw);b.addEventListener('change',draw);document.querySelectorAll('a[href="#analisi"]').forEach(el=>el.addEventListener('click',filters));filters();
    }
