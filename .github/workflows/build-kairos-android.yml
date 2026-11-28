@@ -7,7 +7,7 @@ on:
       - '.github/workflows/build-kairos-android.yml'
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.ref != 'refs/heads/app-v14-gestionale' || contains(github.event.head_commit.message, '[build-v14]')
+    if: github.event_name == 'workflow_dispatch' || (github.ref != 'refs/heads/app-v14-gestionale' && github.ref != 'refs/heads/app-v15-cloud') || contains(github.event.head_commit.message, '[build-v14]')
     runs-on: ubuntu-latest
     permissions:
       contents: read
