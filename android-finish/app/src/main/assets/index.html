@@ -955,7 +955,19 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     let bib=find(['pettorale','bib','numero','number','startnumber']), name=find(['nome','name','firstname','nomecompleto','fullname','atleta']), surname=find(['cognome','surname','lastname']), cat=find(['categoria','category','cat','classe']);
     if(bib>=0&&name>=0) entries.shift();
     else if(/^\d+$/.test(entries[0][0].trim())){bib=0;name=1;surname=-1;cat=2;}
-    else throw Error('Intestazioni non riconosciute: usare pettorale, nome, cognome, categoria');
+    else {
+      const header=confirm('La prima riga contiene le intestazioni delle colonne?');
+      const choices=entries[0].map((v,i)=>(i+1)+' = '+v).join('\n');
+      const choose=(label,optional)=>{
+        const raw=prompt('Colonna '+label+' (numero'+(optional?', 0 = assente':'')+'):\n'+choices,optional?'0':'');
+        if(raw===null)throw Error('Importazione annullata');
+        if(!/^\d+$/.test(raw.trim()))throw Error('Numero colonna non valido');
+        const n=Number(raw);if(n<(optional?0:1)||n>entries[0].length)throw Error('Colonna non valida');return n-1;
+      };
+      bib=choose('pettorale',false);name=choose('nome',false);surname=choose('cognome',true);cat=choose('categoria',true);
+      const used=[bib,name,surname,cat].filter(i=>i>=0);if(new Set(used).size!==used.length)throw Error('Colonne duplicate');
+      if(header)entries.shift();
+    }
     const roster=entries.map(c=>({bib:Number(c[bib]),name:[c[name],surname>=0?c[surname]:''].filter(Boolean).join(' ').trim(),cat:cat>=0?String(c[cat]||'').trim():''}));
     if(roster.some(a=>!Number.isSafeInteger(a.bib)||a.bib<1||!a.name)||new Set(roster.map(a=>a.bib)).size!==roster.length)throw Error('CSV non valido: nomi mancanti o pettorali errati/duplicati');
     return roster;
