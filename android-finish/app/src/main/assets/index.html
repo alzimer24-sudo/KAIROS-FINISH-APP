@@ -334,7 +334,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:6px 16px 24px
   <a href="#analisi"><span class="shortcut-icon">⇄</span><span><strong>Confronti multipli</strong><small>Qualsiasi atleta e manche</small></span><b>›</b></a>
   <a href="/analisi.html#daily-report-panel"><span class="shortcut-icon">▧</span><span><strong>Report e meteo</strong><small>Temperatura, umidità e note</small></span><b>›</b></a>
  </section>
- <section id="analisi" class="finish-card"><div class="finish-card-head"><h2>Analisi prestazioni</h2></div><div class="form-row"><select id="analysis-training" aria-label="Allenamento"></select><select id="analysis-athlete" aria-label="Primo atleta"></select><select id="analysis-other" aria-label="Secondo atleta"></select></div><div id="analysis-results" style="overflow-x:auto"></div></section>
+ <section id="analisi" class="finish-card"><div class="finish-card-head"><h2>Analisi prestazioni</h2></div><div class="form-row"><select id="analysis-training" aria-label="Allenamento"></select><select id="analysis-athlete" aria-label="Primo atleta"></select><select id="analysis-other" multiple size="5" aria-label="Altri atleti da confrontare"></select></div><p class="small">Seleziona un atleta principale e fino a quattro altri atleti.</p><button id="analysis-export" type="button" class="dark">ESPORTA ANALISI CSV</button><div id="analysis-results" style="overflow-x:auto"></div></section>
  <section id="classifiche" class="finish-card"><div class="finish-card-head"><h2>Classifiche</h2></div><div class="form-row"><select id="rank-training" aria-label="Allenamento"></select><select id="rank-run" aria-label="Manche"></select><select id="rank-cat" aria-label="Categoria"></select></div><p class="small">Tempi registrati localmente; precisione da verificare.</p><div style="overflow-x:auto"><table><thead><tr><th>POS</th><th>PETT.</th><th>ATLETA</th><th>TEMPO</th><th>DISTACCO</th></tr></thead><tbody id="rank-body"></tbody></table></div><button id="rank-export" type="button" class="dark">ESPORTA CLASSIFICA CSV</button></section>
  <section id="atleti" class="finish-card"><div class="finish-card-head"><div><div class="section-overline">GESTIONE OFFLINE</div><h2>Atleti</h2></div></div><div class="row"><b>LISTA ATLETI</b><a href="#" id="export-roster" class="section-link">ESPORTA CSV ↓</a></div><input id="athlete-search" type="search" placeholder="Cerca nome, pettorale o categoria" aria-label="Cerca atleta"><div id="roster-list" class="roster-list"></div><div class="form-row"><button id="add-athlete" class="dark">+ ATLETA</button><button id="remove-athlete" class="ghost">− ATLETA</button><label class="file-upload">IMPORTA CSV <input id="import-csv" type="file" accept=".csv,text/csv"></label></div><p class="small">CSV: pettorale,nome,categoria. Prepara qui la lista prima dell'allenamento.</p></section>
  <section id="impostazioni" class="finish-card finish-settings"><div class="finish-card-head"><div><div class="section-overline">PREPARAZIONE</div><h2>Impostazioni</h2></div><a href="/start.html" class="section-link">VAI A START ›</a></div>
@@ -630,14 +630,18 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     for(const t of window.KAIROS_TRAININGS.list())option(tr,t.id,t.date+' · '+t.name);
     tr.value=window.KAIROS_TRAININGS.current();
     function filters(){
-     a.replaceChildren();b.replaceChildren();option(b,'','Nessun confronto');
+     a.replaceChildren();b.replaceChildren();
      const athletes=new Map();for(const r of window.KAIROS_TRAININGS.results(tr.value))athletes.set(key(r),r.name+' (#'+r.bib+')');
      for(const [id,name] of athletes){option(a,id,name);option(b,id,name);}draw();
     }
     function draw(){
      out.replaceChildren();const runs=window.KAIROS_TRAININGS.results(tr.value).filter(r=>r.status==='FINISHED'&&Number.isFinite(r.elapsed_ms)&&r.elapsed_ms>0);
-     const first=runs.filter(r=>key(r)===a.value),second=runs.filter(r=>key(r)===b.value);
-     for(const [label,series] of [['A',first],['B',second]]){
+     const ids=[...new Set([a.value,...Array.from(b.selectedOptions,o=>o.value)].filter(Boolean))].slice(0,5);
+     const groups=ids.map(id=>runs.filter(r=>key(r)===id));
+     const first=groups[0]||[],second=groups[1]||[];
+     const labels=ids.map(id=>Array.from(a.options).find(o=>o.value===id)?.textContent||id);
+     const colors=['#69b9ff','#ffc46b','#72dba2','#e9a0ff','#ff8994'];
+     for(const [label,series] of groups.map((g,i)=>[String(i+1),g])){
       if(!series.length)continue;
       const ordered=series.slice().sort((x,y)=>x.run_no-y.run_no);
       const times=ordered.map(r=>r.elapsed_ms);
@@ -646,14 +650,16 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
       p.textContent=label+' · '+ordered[0].name+' · Prove: '+times.length+' · Best: '+sec(Math.min(...times))+' · Media: '+sec(times.reduce((x,y)=>x+y,0)/times.length)+' · Miglioramento prima/ultima: '+(times.length>1?sec(times[0]-times[times.length-1]):'—');
       out.appendChild(p);
      }
-     const table=document.createElement('table');const head=table.insertRow();for(const label of ['Manche','Atleta A','Atleta B','B − A']){const th=document.createElement('th');th.textContent=label;head.appendChild(th);}
-     const fmt=r=>r?(r.elapsed_ms/1000).toFixed(2)+' s':'—';
-     for(const n of [...new Set([...first,...second].map(r=>r.run_no))].sort((x,y)=>x-y)){
-      const x=first.find(r=>r.run_no===n),y=second.find(r=>r.run_no===n);const row=table.insertRow();
-      for(const v of [n,fmt(x),fmt(y),x&&y?((y.elapsed_ms-x.elapsed_ms)/1000).toFixed(2)+' s':'—'])row.insertCell().textContent=v;
+     const table=document.createElement('table');const head=table.insertRow();for(const label of ['Manche',...labels]){const th=document.createElement('th');th.textContent=label;head.appendChild(th);}
+     const fmt=r=>r?(r.elapsed_ms/1000).toFixed(2):'';
+     const all=groups.flat();
+     const rows=[['manche',...labels]];
+     for(const n of [...new Set(all.map(r=>r.run_no))].sort((x,y)=>x-y)){
+      const values=[n,...groups.map(g=>fmt(g.find(r=>r.run_no===n)))];rows.push(values);
+      const row=table.insertRow();for(const v of values)row.insertCell().textContent=v===''?'—':v;
      }
-     if(!first.length&&!second.length){out.textContent='Nessun tempo disponibile';return;}out.appendChild(table);
-     const all=[...first,...second];if(!all.length)return;
+     document.getElementById('analysis-export').onclick=()=>{if(rows.length>1)saveCsv('kairos_analisi.csv',[['allenamento_id',tr.value],...rows]);};
+     if(!all.length){out.textContent='Nessun tempo disponibile';return;}out.appendChild(table);
      const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
      svg.setAttribute('viewBox','0 0 640 280');svg.setAttribute('width','100%');svg.setAttribute('role','img');svg.setAttribute('aria-label','Grafico tempi per manche');
      const min=Math.min(...all.map(r=>r.elapsed_ms)),max=Math.max(...all.map(r=>r.elapsed_ms)),lo=min-100,hi=max+100;
@@ -662,13 +668,14 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
      function node(tag,attrs,label){const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));if(label!==undefined)el.textContent=label;svg.appendChild(el);return el;}
      for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;node('line',{x1:65,x2:615,y1:y(v),y2:y(v),stroke:'#64748b','stroke-opacity':0.5});node('text',{x:60,y:y(v)+4,'text-anchor':'end',fill:'currentColor','font-size':12},(v/1000).toFixed(2)+' s');}
      for(const n of [...new Set(all.map(r=>r.run_no))].sort((a,b)=>a-b))node('text',{x:x(n),y:255,'text-anchor':'middle',fill:'currentColor','font-size':12},n);
-     for(const [series,color] of [[first,'#69b9ff'],[second,'#ffc46b']]){
+     for(const [series,color] of groups.map((g,i)=>[g,colors[i]])){
       const ordered=series.slice().sort((a,b)=>a.run_no-b.run_no);
       if(ordered.length)node('polyline',{points:ordered.map(r=>x(r.run_no)+','+y(r.elapsed_ms)).join(' '),fill:'none',stroke:color,'stroke-width':3});
       for(const r of ordered)node('circle',{cx:x(r.run_no),cy:y(r.elapsed_ms),r:4,fill:color});
      }
      node('text',{x:340,y:275,'text-anchor':'middle',fill:'currentColor','font-size':12},'Manche · tempi più veloci in alto');
      out.appendChild(svg);
+     labels.forEach((label,i)=>{const p=document.createElement('span');p.style.color=colors[i];p.textContent=' ● '+label+' ';out.appendChild(p);});
     }
     tr.addEventListener('change',filters);a.addEventListener('change',draw);b.addEventListener('change',draw);document.querySelectorAll('a[href="#analisi"]').forEach(el=>el.addEventListener('click',filters));filters();
    }
