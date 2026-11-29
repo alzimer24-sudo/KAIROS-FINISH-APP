@@ -23,6 +23,8 @@ function prettyTime(us:number|null):string{
 function Button({label,onPress,disabled=false,secondary=false}:{label:string;onPress:()=>void;disabled?:boolean;secondary?:boolean}){
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.btn,secondary&&styles.secondary,disabled&&styles.disabled]}><Text style={[styles.btnText,secondary&&{color:CYAN}]}>{label}</Text></Pressable>;
 }
+const OAUTH_URL='kairoscloud://auth-callback';
+function oauthUrl(url:string|null){return !!url&&(url===OAUTH_URL||url.startsWith(OAUTH_URL+'?')||url.startsWith(OAUTH_URL+'#'));}
 const RECOVERY_URL='kairoscloud://reset-password';
 function recoveryUrl(url:string|null):boolean {
   return !!url && (url===RECOVERY_URL || url.startsWith(RECOVERY_URL+'?') || url.startsWith(RECOVERY_URL+'#'));
@@ -256,8 +258,10 @@ export default function App(){
   const [recoveryLink,setRecoveryLink]=useState<string|null>(null);
   const [registering,setRegistering]=useState(false);
   const [signupLink,setSignupLink]=useState<string|null>(null);
+  const [oauthLink,setOauthLink]=useState<string|null>(null);
+  const handledOAuth=React.useRef<string|null>(null);
   useEffect(()=>{
-    function handle(url:string|null){if(recoveryUrl(url)){setRegistering(false);setSignupLink(null);setRecoveryLink(url);setRecovering(true);}else if(signupUrl(url)){setRecovering(false);setRecoveryLink(null);setSignupLink(url);setRegistering(true);}}
+    function handle(url:string|null){if(oauthUrl(url)){setOauthLink(url);}else if(recoveryUrl(url)){setRegistering(false);setSignupLink(null);setRecoveryLink(url);setRecovering(true);}else if(signupUrl(url)){setRecovering(false);setRecoveryLink(null);setSignupLink(url);setRegistering(true);}}
     const sub=Linking.addEventListener('url',({url})=>handle(url));
     void Linking.getInitialURL().then(handle).catch(()=>{});
     return ()=>sub.remove();
@@ -321,6 +325,37 @@ export default function App(){
     return ()=>{active=false;};
   },[session?.user.id]);
 
+  useEffect(()=>{
+    if(!ready||!configured||!oauthLink||handledOAuth.current===oauthLink)return;
+    handledOAuth.current=oauthLink;
+    if(session){setOauthLink(null);return;}
+    setBusy(true);setError('');
+    void(async()=>{
+      try{
+        const code=new URL(oauthLink).searchParams.get('code');
+        if(!code){setError('Accesso Google non completato. Usa l’account invitato dal responsabile e riprova.');return;}
+        const r=await supabase.auth.exchangeCodeForSession(code);
+        if(r.error||!r.data.session){setError('Accesso Google non riuscito. Riprova dal pulsante Google.');return;}
+        setPassword('');setShowLoginPassword(false);setRecovering(false);setRegistering(false);
+      }catch{setError('Accesso Google non riuscito. Riprova.');}
+      finally{setBusy(false);setOauthLink(null);}
+    })();
+  },[ready,oauthLink,session?.user.id]);
+
+  async function loginGoogle(){
+    if(!configured||busy)return;
+    setBusy(true);setError('');
+    try{
+      enablePkceCrypto();
+      const r=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:OAUTH_URL,skipBrowserRedirect:true,queryParams:{prompt:'select_account'}}});
+      if(r.error||!r.data.url){setError('Accesso Google non disponibile. Riprova.');return;}
+      const target=new URL(r.data.url);
+      const expected=new URL(process.env.EXPO_PUBLIC_SUPABASE_URL!);
+      if(target.origin!==expected.origin||target.protocol!=='https:')throw Error('Unexpected OAuth URL');
+      await Linking.openURL(r.data.url);
+    }catch{setError('Impossibile aprire Google. Riprova.');}
+    finally{setBusy(false);}
+  }
   async function login(){
     if(!configured){setError('Manca la configurazione Supabase. Il proprietario deve collegare il proprio progetto prima di distribuire l’app.');return;}
     if(!email.trim() || !password){setError('Inserisci email e password.');return;}
@@ -349,6 +384,8 @@ export default function App(){
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.center}>
         <Text style={styles.title}>Accedi al tuo gruppo</Text>
         <Text style={styles.description}>Solo gli utenti invitati dal responsabile possono consultare allenamenti, tempi e classifiche.</Text>
+        {configured?<Button label="CONTINUA CON GOOGLE" onPress={()=>void loginGoogle()} disabled={busy}/>:null}
+        {configured?<Text style={[styles.cardHint,{textAlign:"center",marginVertical:12}]}>oppure accedi con email e password</Text>:null}
         <Text style={styles.inputLabel}>Email</Text>
         <TextInput style={styles.input} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="username" placeholder="nome@esempio.it" placeholderTextColor="#819baa"/>
         <Text style={styles.inputLabel}>Password</Text>
@@ -372,7 +409,7 @@ export default function App(){
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor={CYAN}/>}>
         {!group?<><Text style={styles.title}>I tuoi gruppi</Text><Text style={styles.description}>Visualizzi esclusivamente i gruppi per i quali hai un'autorizzazione attiva.</Text>
           {groups.map(g=><Pressable key={g.id} style={styles.card} onPress={()=>selectGroup(g)}><Text style={styles.cardTitle}>👥 {g.name}</Text><Text style={styles.cardHint}>Apri allenamenti e classifiche  ›</Text></Pressable>)}
-          {!groups.length&&!loading?<Text style={styles.notice}>Nessun gruppo autorizzato. Contatta il responsabile KAIROS per ricevere l'accesso.</Text>:null}
+          {!groups.length&&!loading?<Text style={styles.notice}>Nessun gruppo autorizzato. Se hai ricevuto un codice, premi ACCETTA INVITO. Altrimenti contatta il responsabile KAIROS.</Text>:null}
         </>:!training?<><Text style={styles.title}>{group.name}</Text><Text style={styles.description}>Allenamenti del gruppo selezionato.</Text>
           {trainings.map(t=><Pressable key={t.id} style={styles.card} onPress={()=>selectTraining(t)}><Text style={styles.cardTitle}>{t.title}</Text><Text style={styles.cardHint}>{t.started_on}{t.discipline?' · '+t.discipline:''}</Text><Text style={styles.cardHint}>Consulta risultati ›</Text></Pressable>)}
           {!trainings.length&&!loading?<Text style={styles.notice}>Nessun allenamento ancora pubblicato.</Text>:null}
