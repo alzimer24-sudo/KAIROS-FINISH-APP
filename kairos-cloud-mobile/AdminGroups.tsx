@@ -1,10 +1,12 @@
 import React, {useEffect,useState} from 'react';
-import {ActivityIndicator,Alert,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ActivityIndicator,Alert,Share,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {supabase} from './supabase';
 
 type Organization={organization_id:string; role:string; kairos_organizations:{name:string}|null};
 type Group={id:string; organization_id:string; name:string};
 type Member={user_id:string;email:string};
+type InviteRole='coach'|'athlete'|'guardian';
+type Athlete={id:string;display_name:string;category:string};
 const C={bg:'#06111d',panel:'#0b253b',border:'#215277',text:'#f1f7fb',muted:'#a9c2d7',cyan:'#54d9fb',error:'#ff9999'};
 function Action({text,onPress,disabled=false}:{text:string;onPress:()=>void;disabled?:boolean}) {
  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.action,disabled&&{opacity:0.45}]}><Text style={styles.actionText}>{text}</Text></Pressable>;
@@ -20,6 +22,48 @@ export default function AdminGroups({userId,onBack,onChanged}:{userId:string;onB
  const [loading,setLoading]=useState(false);
  const [message,setMessage]=useState('');
  const [error,setError]=useState('');
+ const [inviteRole,setInviteRole]=useState<InviteRole>('coach');
+ const [inviteEmail,setInviteEmail]=useState('');
+ const [athletes,setAthletes]=useState<Athlete[]>([]);
+ const [athleteId,setAthleteId]=useState('');
+ const [invite,setInvite]=useState<{token:string;email:string;expires:string;id:string}|null>(null);
+ const [inviting,setInviting]=useState(false);
+ useEffect(()=>{
+  let current=true;
+  setAthletes([]);setAthleteId('');setInvite(null);
+  if(selectedOrg)void supabase.from('kairos_athletes').select('id,display_name,category').eq('organization_id',selectedOrg).eq('active',true).order('display_name').then(r=>{if(current){if(r.error)setError('Impossibile caricare gli atleti: '+r.error.message);else setAthletes(r.data||[]);}});
+  return ()=>{current=false;};
+ },[selectedOrg]);
+ async function createInvite(){
+  if(inviting||invite||!selectedOrg)return;
+  const address=inviteEmail.trim().toLowerCase();
+  if(!/^\S+@\S+\.\S+$/.test(address)){setError('Inserisci una email valida.');return;}
+  if(inviteRole==='coach'&&!selectedGroup){setError('Seleziona un gruppo per l’allenatore.');return;}
+  if(inviteRole!=='coach'&&!athleteId){setError('Seleziona l’atleta da associare.');return;}
+  setInviting(true);setError('');setMessage('');
+  try{
+   const r=await supabase.rpc('kairos_create_invitation',{p_org:selectedOrg,p_email:address,p_role:inviteRole,p_group:inviteRole==='coach'?selectedGroup!.id:null,p_athlete:inviteRole==='coach'?null:athleteId});
+   if(r.error){setError('Invito non creato: '+r.error.message);return;}
+   const row=r.data?.[0];
+   if(!row?.invite_token){setError('Nessun codice ricevuto. Verifica gli inviti nel database.');return;}
+   setInvite({token:row.invite_token,email:address,expires:row.expires_at,id:row.invitation_id});
+  }catch{setError('Connessione non riuscita. Verifica prima di generare un altro invito.');}
+  finally{setInviting(false);}
+ }
+ async function shareInvite(){
+  if(!invite)return;
+  try{await Share.share({message:'KAIROS CLOUD – invito personale per '+invite.email+'\\nAccedi con questa email verificata, apri Accetta invito e inserisci il codice seguente. Se non hai un account, contatta il responsabile per attivarlo. Non inoltrare il codice.\\n'+invite.token+'\\nScadenza: '+new Date(invite.expires).toLocaleString()});}
+  catch{setError('Condivisione non riuscita.');}
+ }
+ async function revokeInvite(){
+  if(!invite||inviting)return;
+  setInviting(true);setError('');
+  try{const r=await supabase.rpc('kairos_revoke_invitation',{p_id:invite.id});
+   if(r.error||!r.data){setError('Invito non revocato: potrebbe essere già utilizzato o scaduto.');return;}
+   setInvite(null);setMessage('Invito revocato.');
+  }catch{setError('Revoca non riuscita.');}
+  finally{setInviting(false);}
+ }
 
  async function loadOrganizations() {
   setLoading(true);setError('');
@@ -106,7 +150,7 @@ export default function AdminGroups({userId,onBack,onChanged}:{userId:string;onB
     {!groups.length&&!loading?<Text style={styles.muted}>Ancora nessun gruppo.</Text>:null}
     {selectedGroup?<View style={styles.panel}>
       <Text style={styles.subTitle}>Autorizzazioni: {selectedGroup.name}</Text>
-      <Text style={styles.muted}>Puoi aggiungere persone che hanno già un account KAIROS CLOUD. Gli inviti per nuovi account saranno aggiunti successivamente.</Text>
+      <Text style={styles.muted}>Questa funzione autorizza un account già registrato. Per gli inviti con ruolo usa il pannello qui sotto.</Text>
       <TextInput style={styles.input} placeholder="Email dell’utente" placeholderTextColor="#819baa" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}/>
       <Action text="AUTORIZZA UTENTE" disabled={loading||!email.trim()} onPress={()=>void addMember()}/>
       <Text style={styles.label}>UTENTI AUTORIZZATI</Text>
@@ -116,6 +160,25 @@ export default function AdminGroups({userId,onBack,onChanged}:{userId:string;onB
       </View>)}
       {!members.length&&!loading?<Text style={styles.muted}>Nessun utente ancora autorizzato.</Text>:null}
     </View>:null}
+    <View style={styles.panel}>
+      <Text style={styles.subTitle}>Invita utente</Text>
+      <Text style={styles.muted}>Il codice è personale, legato all’email e utilizzabile una sola volta. L’account deve essere attivato e verificato prima di accettare.</Text>
+      {!invite?<>
+       <TextInput style={styles.input} placeholder="Email invitato" placeholderTextColor="#819baa" value={inviteEmail} onChangeText={setInviteEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} editable={!inviting}/>
+       {([{id:'coach',label:'Allenatore'},{id:'athlete',label:'Atleta'},{id:'guardian',label:'Genitore / tutore'}] as {id:InviteRole;label:string}[]).map(role=><Pressable key={role.id} disabled={inviting} style={[styles.choice,inviteRole===role.id&&styles.selected]} onPress={()=>setInviteRole(role.id)}><Text style={styles.choiceText}>{role.label}{inviteRole===role.id?' ✓':''}</Text></Pressable>)}
+       {inviteRole==='coach'?<Text style={styles.muted}>Gruppo selezionato: {selectedGroup?.name||'seleziona un gruppo sopra'}</Text>:<>
+        <Text style={styles.label}>ATLETA ASSOCIATO</Text>
+        {athletes.map(a=><Pressable key={a.id} disabled={inviting} style={[styles.choice,athleteId===a.id&&styles.selected]} onPress={()=>setAthleteId(a.id)}><Text style={styles.choiceText}>{a.display_name}{a.category?' · '+a.category:''}</Text></Pressable>)}
+        {!athletes.length?<Text style={styles.muted}>Nessun atleta attivo disponibile.</Text>:null}
+       </>}
+       <Action text={inviting?'CREAZIONE…':'GENERA INVITO'} disabled={inviting||!inviteEmail.trim()||(inviteRole==='coach'?!selectedGroup:!athleteId)} onPress={()=>void createInvite()}/>
+      </>:<>
+       <Text style={styles.muted}>Invito per {invite.email} · Scadenza {new Date(invite.expires).toLocaleString()}</Text>
+       <Action text="CONDIVIDI INVITO" onPress={()=>void shareInvite()} disabled={inviting}/>
+       <Action text="REVOCA INVITO" onPress={()=>void revokeInvite()} disabled={inviting}/>
+       <Action text="CHIUDI INVITO" onPress={()=>{setInvite(null);setInviteEmail('');}} disabled={inviting}/>
+      </>}
+    </View>
    </>:null}
    {loading?<ActivityIndicator color={C.cyan} style={{marginTop:15}}/>:null}
    {message?<Text style={styles.success}>{message}</Text>:null}
