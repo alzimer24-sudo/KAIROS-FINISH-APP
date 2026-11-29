@@ -81,7 +81,19 @@ export default function AdminGroups({userId,onBack,onChanged}:{userId:string;onB
  }
  async function shareInvite(){
   if(!invite)return;
-  try{await Share.share({message:'KAIROS CLOUD – invito personale per '+invite.email+'\\nAccedi con Google usando questa email oppure registrati con il codice seguente e conferma l’email. Dopo l’accesso apri ACCETTA INVITO e inserisci il codice. Non inoltrare il codice.\\n'+invite.token+'\\nScadenza: '+new Date(invite.expires).toLocaleString()});}
+  const message=[
+   'KAIROS CLOUD – Invito personale',
+   'Email autorizzata: '+invite.email,
+   '',
+   'Apri KAIROS CLOUD e premi CONTINUA CON GOOGLE usando questa email, oppure REGISTRATI CON INVITO e conferma la tua email.',
+   'Dopo l’accesso, premi ACCETTA INVITO e incolla il codice:',
+   '',
+   invite.token,
+   '',
+   'Scadenza: '+new Date(invite.expires).toLocaleString('it-IT'),
+   'Il codice è personale: non inoltrarlo.'
+  ].join('\n');
+  try{await Share.share({message});}
   catch{setError('Condivisione non riuscita.');}
  }
  async function revokeInvite(){
