@@ -71,7 +71,7 @@ export default function AdminGroups({userId,onBack,onChanged}:{userId:string;onB
   if(inviteRole!=='coach'&&!athleteId){setError('Seleziona l’atleta da associare.');return;}
   setInviting(true);setError('');setMessage('');
   try{
-   const r=await supabase.rpc('kairos_create_invitation',{p_org:selectedOrg,p_email:address,p_role:inviteRole,p_group:inviteRole==='coach'?selectedGroup!.id:null,p_athlete:inviteRole==='coach'?null:athleteId});
+   const r=await supabase.rpc('kairos_create_pin_invitation',{p_org:selectedOrg,p_email:address,p_role:inviteRole,p_group:inviteRole==='coach'?selectedGroup!.id:null,p_athlete:inviteRole==='coach'?null:athleteId});
    if(r.error){setError('Invito non creato: '+r.error.message);return;}
    const row=r.data?.[0];
    if(!row?.invite_token){setError('Nessun codice ricevuto. Verifica gli inviti nel database.');return;}
@@ -82,16 +82,10 @@ export default function AdminGroups({userId,onBack,onChanged}:{userId:string;onB
  async function shareInvite(){
   if(!invite)return;
   const message=[
-   'KAIROS CLOUD – Invito personale',
-   'Email autorizzata: '+invite.email,
-   '',
-   'Apri KAIROS CLOUD e premi CONTINUA CON GOOGLE usando questa email, oppure REGISTRATI CON INVITO e conferma la tua email.',
-   'Dopo l’accesso, premi ACCETTA INVITO e incolla il codice:',
-   '',
-   invite.token,
-   '',
-   'Scadenza: '+new Date(invite.expires).toLocaleString('it-IT'),
-   'Il codice è personale: non inoltrarlo.'
+   '⛷️ KAIROS CLOUD',
+   'https://github.com/alzimer24-sudo/KAIROS-FINISH-APP/releases/download/kairos-cloud-test/KAIROS-CLOUD-TEST.apk',
+   'Codice: '+invite.token,
+   'Accedi con Google usando l’email invitata.'
   ].join('\n');
   try{await Share.share({message});}
   catch{setError('Condivisione non riuscita.');}
