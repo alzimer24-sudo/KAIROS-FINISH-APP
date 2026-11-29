@@ -136,6 +136,36 @@ function Recovery({initialEmail,link,onBack}:{initialEmail:string;link:string|nu
     </ScrollView>
   </KeyboardAvoidingView>;
 }
+function AcceptInvitation({email,onBack,onAccepted}:{email:string;onBack:()=>void;onAccepted:()=>void}){
+  const [token,setToken]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  async function accept(){
+    if(busy)return;
+    const code=token.trim().toLowerCase();
+    if(!/^[0-9a-f]{64}$/.test(code)){setMessage('Incolla il codice completo di 64 caratteri ricevuto dal responsabile.');return;}
+    setBusy(true);setMessage('');
+    try{
+      const r=await supabase.rpc('kairos_accept_invitation',{p_token:code});
+      if(r.error){setMessage(r.error.message);return;}
+      if(!r.data?.length){setMessage('Invito non confermato. Contatta il responsabile.');return;}
+      setToken('');
+      Alert.alert('Invito accettato','Le autorizzazioni sono state aggiornate.',[{text:'OK',onPress:onAccepted}],{cancelable:false});
+    }catch{setMessage('Connessione non riuscita. Controlla i tuoi gruppi prima di riprovare.');}
+    finally{setBusy(false);}
+  }
+  return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
+    <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={styles.center}>
+      <Text style={styles.title}>Accetta invito</Text>
+      <Text style={styles.description}>L’invito deve essere destinato alla tua email verificata: {email}. Non condividere il codice.</Text>
+      <Text style={styles.inputLabel}>Codice invito</Text>
+      <TextInput style={styles.input} value={token} onChangeText={setToken} editable={!busy} autoCapitalize="none" autoCorrect={false} secureTextEntry maxLength={128} placeholder="Incolla il codice ricevuto" placeholderTextColor="#819baa"/>
+      <Button label={busy?'VERIFICA…':'ACCETTA INVITO'} onPress={()=>void accept()} disabled={busy||!token.trim()}/>
+      {message?<Text style={styles.error}>{message}</Text>:null}
+      <Button label="TORNA AI GRUPPI" secondary onPress={onBack} disabled={busy}/>
+    </ScrollView>
+  </KeyboardAvoidingView>;
+}
 export default function App(){
   const [session,setSession]=useState<Session|null>(null);
   const [ready,setReady]=useState(false);
@@ -160,12 +190,13 @@ export default function App(){
   const [training,setTraining]=useState<Training|null>(null);
   const [refresher,setRefresher]=useState(0);
   const [adminOpen,setAdminOpen]=useState(false);
+  const [invitationOpen,setInvitationOpen]=useState(false);
   const [adminAllowed,setAdminAllowed]=useState(false);
 
   useEffect(()=>{
     let mounted=true;
     supabase.auth.getSession().then(({data})=>{if(mounted){setSession(data.session);setReady(true);}}).catch(()=>{if(mounted)setReady(true);});
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,s)=>{if(mounted){setSession(s);setError('');setGroup(null);setTraining(null);setGroups([]);setTrainings([]);setResults([]);setAdminOpen(false);}});
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,s)=>{if(mounted){setSession(s);setError('');setGroup(null);setTraining(null);setGroups([]);setTrainings([]);setResults([]);setAdminOpen(false);if(!s)setInvitationOpen(false);}});
     return ()=>{mounted=false;subscription.unsubscribe();};
   },[]);
 
@@ -244,11 +275,12 @@ export default function App(){
         {error?<Text style={styles.error}>{error}</Text>:null}
         <Text style={styles.footer}>Non è prevista l’iscrizione libera: il responsabile autorizza personalmente ogni account.</Text>
       </ScrollView>
-    </KeyboardAvoidingView>:adminOpen?<AdminGroups userId={session.user.id} onBack={()=>{setAdminOpen(false);setRefresher(n=>n+1);}} onChanged={()=>setRefresher(n=>n+1)}/>:<View style={{flex:1}}>
+    </KeyboardAvoidingView>:invitationOpen?<AcceptInvitation key={session.user.id} email={session.user.email||''} onBack={()=>setInvitationOpen(false)} onAccepted={()=>{setInvitationOpen(false);setGroup(null);setTraining(null);setRefresher(n=>n+1);}}/>:adminOpen?<AdminGroups userId={session.user.id} onBack={()=>{setAdminOpen(false);setRefresher(n=>n+1);}} onChanged={()=>setRefresher(n=>n+1)}/>:<View style={{flex:1}}>
       <View style={styles.account}>
         <Text style={{color:MUTED,flex:1,fontSize:12}} numberOfLines={1}>{session.user.email}</Text>
         <Pressable onPress={()=>void signOut()} disabled={busy}><Text style={{color:CYAN,fontWeight:'700'}}>Esci</Text></Pressable>
       </View>
+      {!group?<View style={{paddingHorizontal:20,paddingTop:12}}><Button label="ACCETTA INVITO" secondary onPress={()=>setInvitationOpen(true)}/></View>:null}
       {adminAllowed&&!group?<View style={{paddingHorizontal:20,paddingTop:12}}><Button label="⚙ GESTISCI GRUPPI E UTENTI" secondary onPress={()=>setAdminOpen(true)}/></View>:null}
       {group?<View style={styles.breadcrumb}><Pressable onPress={()=>{setGroup(null);setTraining(null);setTrainings([]);setResults([]);setError('');}}><Text style={styles.link}>‹ GRUPPI</Text></Pressable>{training?<Pressable onPress={()=>{setTraining(null);setResults([]);setError('');}}><Text style={styles.link}>‹ ALLENAMENTI</Text></Pressable>:null}</View>:null}
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor={CYAN}/>}>
