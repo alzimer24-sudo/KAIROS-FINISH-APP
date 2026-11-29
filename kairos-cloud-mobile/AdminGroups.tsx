@@ -52,7 +52,7 @@ export default function AdminGroups({userId,onBack,onChanged}:{userId:string;onB
  }
  async function shareInvite(){
   if(!invite)return;
-  try{await Share.share({message:'KAIROS CLOUD – invito personale per '+invite.email+'\\nAccedi con questa email verificata, apri Accetta invito e inserisci il codice seguente. Se non hai un account, contatta il responsabile per attivarlo. Non inoltrare il codice.\\n'+invite.token+'\\nScadenza: '+new Date(invite.expires).toLocaleString()});}
+  try{await Share.share({message:'KAIROS CLOUD – invito personale per '+invite.email+'\\nSe non hai un account, apri REGISTRATI CON INVITO in KAIROS CLOUD, usa questa email e il codice seguente, poi conferma l’email. Accedi e apri ACCETTA INVITO per inserire lo stesso codice. Non inoltrare il codice.\\n'+invite.token+'\\nScadenza: '+new Date(invite.expires).toLocaleString()});}
   catch{setError('Condivisione non riuscita.');}
  }
  async function revokeInvite(){
