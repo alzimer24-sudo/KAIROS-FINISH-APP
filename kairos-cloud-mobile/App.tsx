@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform,
+  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, Linking,
   Pressable, RefreshControl, SafeAreaView, ScrollView, StatusBar,
   StyleSheet, Text, TextInput, View
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Crypto from 'expo-crypto';
 import { createClient } from '@supabase/supabase-js';
 import type { Session } from '@supabase/supabase-js';
 import { configured, supabase } from './supabase';
@@ -21,60 +23,112 @@ function prettyTime(us:number|null):string{
 function Button({label,onPress,disabled=false,secondary=false}:{label:string;onPress:()=>void;disabled?:boolean;secondary?:boolean}){
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.btn,secondary&&styles.secondary,disabled&&styles.disabled]}><Text style={[styles.btnText,secondary&&{color:CYAN}]}>{label}</Text></Pressable>;
 }
-function Recovery({initialEmail,onBack}:{initialEmail:string;onBack:()=>void}){
+const RECOVERY_URL='kairoscloud://reset-password';
+function recoveryUrl(url:string|null):boolean {
+  return !!url && (url===RECOVERY_URL || url.startsWith(RECOVERY_URL+'?') || url.startsWith(RECOVERY_URL+'#'));
+}
+// Persist only the PKCE verifier across Android process restarts, not the
+// recovery session. Never accept access/refresh tokens from a custom URL.
+const recoveryMemory=new Map<string,string>();
+const recoveryStorage={
+  getItem:async(k:string)=>k.endsWith('-code-verifier')?AsyncStorage.getItem(k):recoveryMemory.get(k)??null,
+  setItem:async(k:string,v:string)=>{if(k.endsWith('-code-verifier'))await AsyncStorage.setItem(k,v);else recoveryMemory.set(k,v);},
+  removeItem:async(k:string)=>{if(k.endsWith('-code-verifier'))await AsyncStorage.removeItem(k);else recoveryMemory.delete(k);}
+};
+function enablePkceCrypto(){
+  const g=globalThis as any;
+  if(!g.crypto)g.crypto={};
+  if(!g.crypto.getRandomValues)g.crypto.getRandomValues=(a:Uint32Array)=>Crypto.getRandomValues(a);
+  if(!g.crypto.subtle)g.crypto.subtle={};
+  if(!g.crypto.subtle.digest)g.crypto.subtle.digest=(algorithm:string,data:Uint8Array)=>{
+    if(algorithm!=='SHA-256')throw Error('Unsupported digest');
+    return Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256,data);
+  };
+}
+let recoveryClient:ReturnType<typeof createClient>|undefined;
+function getRecoveryClient(){
+  if(!recoveryClient){
+    enablePkceCrypto();
+    recoveryClient=createClient(process.env.EXPO_PUBLIC_SUPABASE_URL!,process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!,{
+      auth:{storage:recoveryStorage,storageKey:'kairos-recovery-pkce',persistSession:true,autoRefreshToken:false,detectSessionInUrl:false,flowType:'pkce'}
+    });
+  }
+  return recoveryClient;
+}
+function Recovery({initialEmail,link,onBack}:{initialEmail:string;link:string|null;onBack:()=>void}){
   const [email,setEmail]=useState(initialEmail);
-  const [sent,setSent]=useState(false);
-  const [token,setToken]=useState('');
+  const [verified,setVerified]=useState(false);
   const [password,setPassword]=useState('');
   const [repeat,setRepeat]=useState('');
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
-  // Keep recovery sessions separate from the persistent app session.
-  const [client]=useState(()=>createClient(process.env.EXPO_PUBLIC_SUPABASE_URL!,process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}}));
+  const handled=React.useRef<string|null>(null);
+  useEffect(()=>{
+    if(!link||handled.current===link||!recoveryUrl(link))return;
+    handled.current=link;
+    setBusy(true);setMessage('');
+    void (async()=>{
+      try{
+        const code=new URL(link).searchParams.get('code');
+        if(!code){setMessage('Link non valido o scaduto. Richiedi un nuovo link dall’app.');return;}
+        const v=await getRecoveryClient().auth.exchangeCodeForSession(code);
+        if(v.error||!v.data.session){setMessage('Link non valido, scaduto o aperto su un altro dispositivo. Richiedine uno nuovo.');return;}
+        setVerified(true);
+      }catch{setMessage('Impossibile verificare il link. Richiedine uno nuovo.');}
+      finally{setBusy(false);}
+    })();
+  },[link]);
   async function send(){
     if(!/^\S+@\S+\.\S+$/.test(email.trim())){setMessage('Inserisci una email valida.');return;}
     setBusy(true);setMessage('');
     try{
-      const r=await client.auth.resetPasswordForEmail(email.trim());
+      const client=getRecoveryClient();
+      const r=await client.auth.resetPasswordForEmail(email.trim(),{redirectTo:RECOVERY_URL});
       if(r.error){setMessage('Invio non riuscito. Riprova tra poco.');return;}
-      setSent(true);setToken('');setMessage('Se l’account esiste, riceverai un codice via email.');
-    }catch{setMessage('Connessione non riuscita.');}finally{setBusy(false);}
+      setMessage('Se l’account esiste, riceverai un link. Aprilo su questo telefono per scegliere la nuova password.');
+    }catch{setMessage('Invio non riuscito.');}finally{setBusy(false);}
   }
   async function reset(){
-    if(!/^\d{6,10}$/.test(token.trim())){setMessage('Inserisci il codice numerico ricevuto.');return;}
+    if(!verified)return;
     if(password.length<12||password!==repeat){setMessage('Usa almeno 12 caratteri e verifica che le password coincidano.');return;}
     setBusy(true);setMessage('');
-    let verified=false;
     try{
-      const v=await client.auth.verifyOtp({email:email.trim(),token:token.trim(),type:'recovery'});
-      if(v.error||!v.data.session){setMessage('Codice non valido o scaduto. Richiedine uno nuovo.');return;}
-      verified=true;
+      const client=getRecoveryClient();
       const u=await client.auth.updateUser({password});
-      if(u.error){setToken('');setMessage('Password non aggiornata. Richiedi un nuovo codice e scegli una password diversa.');return;}
-      setPassword('');setRepeat('');setToken('');
+      if(u.error){setMessage('Password non aggiornata. Riprova o richiedi un nuovo link.');return;}
+      setPassword('');setRepeat('');setVerified(false);
+      try{await client.auth.signOut({scope:'local'});}catch{ /* session not persisted */ }
+      recoveryMemory.clear();
       Alert.alert('Password aggiornata','Ora accedi con la nuova password.',[{text:'OK',onPress:onBack}],{cancelable:false});
-    }catch{setMessage('Operazione non completata. Richiedi un nuovo codice.');}
-    finally{if(verified){try{await client.auth.signOut({scope:'local'});}catch{ /* recovery session is in memory only */ }}setBusy(false);}
+    }catch{setMessage('Operazione non completata. Riprova.');}
+    finally{setBusy(false);}
+  }
+  async function cancel(){
+    if(verified){
+      setBusy(true);
+      try{await getRecoveryClient().auth.signOut({scope:'local'});}catch{ /* session not persisted */ }
+      recoveryMemory.clear();
+    }
+    onBack();
   }
   return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.center}>
       <Text style={styles.title}>Recupera password</Text>
-      <Text style={styles.description}>Ricevi un codice via email e scegli una nuova password. Non condividere il codice.</Text>
-      <Text style={styles.inputLabel}>Email</Text>
-      <TextInput style={styles.input} value={email} editable={!busy&&!sent} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address"/>
-      {!sent?<Button label="INVIA CODICE" onPress={()=>void send()} disabled={busy}/>:<>
-        <Text style={styles.inputLabel}>Codice ricevuto via email</Text>
-        <TextInput style={styles.input} value={token} onChangeText={setToken} editable={!busy} keyboardType="number-pad" maxLength={10}/>
+      {!verified?<>
+        <Text style={styles.description}>Richiedi il link via email e aprilo sullo stesso telefono.</Text>
+        <Text style={styles.inputLabel}>Email</Text>
+        <TextInput style={styles.input} value={email} editable={!busy} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address"/>
+        <Button label="INVIA LINK DI RECUPERO" onPress={()=>void send()} disabled={busy}/>
+      </>:<>
         <Text style={styles.inputLabel}>Nuova password (almeno 12 caratteri)</Text>
         <TextInput style={styles.input} value={password} onChangeText={setPassword} editable={!busy} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="newPassword"/>
         <Text style={styles.inputLabel}>Ripeti password</Text>
         <TextInput style={styles.input} value={repeat} onChangeText={setRepeat} editable={!busy} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="newPassword"/>
         <Button label="SALVA NUOVA PASSWORD" onPress={()=>void reset()} disabled={busy}/>
-        <Button label="INVIA UN NUOVO CODICE" secondary onPress={()=>void send()} disabled={busy}/>
       </>}
       {busy?<ActivityIndicator color={CYAN}/>:null}
       {message?<Text style={styles.notice}>{message}</Text>:null}
-      <Button label="TORNA ALL’ACCESSO" secondary onPress={onBack} disabled={busy}/>
+      <Button label="TORNA ALL’ACCESSO" secondary onPress={()=>void cancel()} disabled={busy}/>
     </ScrollView>
   </KeyboardAvoidingView>;
 }
@@ -82,6 +136,13 @@ export default function App(){
   const [session,setSession]=useState<Session|null>(null);
   const [ready,setReady]=useState(false);
   const [recovering,setRecovering]=useState(false);
+  const [recoveryLink,setRecoveryLink]=useState<string|null>(null);
+  useEffect(()=>{
+    function handle(url:string|null){if(recoveryUrl(url)){setRecoveryLink(url);setRecovering(true);}}
+    const sub=Linking.addEventListener('url',({url})=>handle(url));
+    void Linking.getInitialURL().then(handle).catch(()=>{});
+    return ()=>sub.remove();
+  },[]);
   const [email,setEmail]=useState('');
   const [password,setPassword]=useState('');
   const [busy,setBusy]=useState(false);
@@ -163,7 +224,7 @@ export default function App(){
       <Text style={styles.brand}>KAIROS <Text style={{color:CYAN}}>CLOUD</Text></Text>
       <Text style={styles.subBrand}>RISULTATI E CLASSIFICHE · ACCESSO PRIVATO</Text>
     </View>
-    {!session&&recovering&&configured?<Recovery initialEmail={email} onBack={()=>{setRecovering(false);setError('');}}/>:!session?<KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
+    {!session&&recovering&&configured?<Recovery initialEmail={email} link={recoveryLink} onBack={()=>{setRecovering(false);setRecoveryLink(null);setError('');}}/>:!session?<KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.center}>
         <Text style={styles.title}>Accedi al tuo gruppo</Text>
         <Text style={styles.description}>Solo gli utenti invitati dal responsabile possono consultare allenamenti, tempi e classifiche.</Text>
