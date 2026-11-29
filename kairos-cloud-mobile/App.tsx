@@ -11,6 +11,8 @@ import type { Session } from '@supabase/supabase-js';
 import { configured, supabase } from './supabase';
 import AdminGroups from './AdminGroups';
 
+type PersonalAthlete = {id:string;organization_id:string;display_name:string;category:string;active:boolean};
+type PersonalResult = Result & {session_id:string;athlete_id:string;organization_id:string};
 type Group = { id:string; name:string; organization_id:string };
 type Training = { id:string; group_id:string; title:string; started_on:string; discipline:string|null };
 type Result = { id:string; bib:number; athlete_name:string; category:string; run_number:number; elapsed_us:number|null; status:string; timing_verified:boolean };
@@ -273,6 +275,13 @@ export default function App(){
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState('');
   const [groups,setGroups]=useState<Group[]>([]);
+  const [personalAthletes,setPersonalAthletes]=useState<PersonalAthlete[]>([]);
+  const [personalAthlete,setPersonalAthlete]=useState<PersonalAthlete|null>(null);
+  const [personalResults,setPersonalResults]=useState<PersonalResult[]>([]);
+  const [personalSessions,setPersonalSessions]=useState<Training[]>([]);
+  const [personalLoading,setPersonalLoading]=useState(false);
+  const [personalError,setPersonalError]=useState('');
+  const [personalReady,setPersonalReady]=useState(false);
   const [trainings,setTrainings]=useState<Training[]>([]);
   const [results,setResults]=useState<Result[]>([]);
   const [group,setGroup]=useState<Group|null>(null);
@@ -289,6 +298,48 @@ export default function App(){
     return ()=>{mounted=false;subscription.unsubscribe();};
   },[]);
 
+  useEffect(()=>{
+    let current=true;
+    setPersonalAthlete(null);setPersonalAthletes([]);setPersonalResults([]);setPersonalSessions([]);setPersonalError('');setPersonalReady(false);
+    if(!session){setPersonalLoading(false);return ()=>{current=false;};}
+    const userId=session.user.id;
+    setPersonalLoading(true);
+    void(async()=>{
+      try{
+        const access=await supabase.from('kairos_athlete_access').select('organization_id,athlete_id,relation').eq('user_id',userId).in('relation',['athlete','guardian']);
+        if(access.error)throw access.error;
+        const links=access.data||[];
+        const ids=[...new Set(links.map(a=>a.athlete_id))];
+        if(!ids.length){if(current)setPersonalReady(true);return;}
+        const a=await supabase.from('kairos_athletes').select('id,organization_id,display_name,category,active').in('id',ids).order('display_name');
+        if(a.error)throw a.error;
+        if(current){setPersonalAthletes((a.data||[]).filter(x=>links.some(l=>l.athlete_id===x.id&&l.organization_id===x.organization_id)));setPersonalReady(true);}
+      }catch(e){if(current)setPersonalError('Impossibile caricare le schede personali. Riprova aggiornando la pagina.');}
+      finally{if(current)setPersonalLoading(false);}
+    })();
+    return ()=>{current=false;};
+  },[session?.user.id,refresher,adminOpen]);
+  useEffect(()=>{
+    let current=true;
+    setPersonalResults([]);setPersonalSessions([]);setPersonalError('');
+    if(!personalAthlete)return ()=>{current=false;};
+    const athlete=personalAthlete;
+    setPersonalLoading(true);
+    void(async()=>{
+      try{
+        const r=await supabase.from('kairos_results').select('id,session_id,organization_id,athlete_id,bib,athlete_name,category,run_number,elapsed_us,status,timing_verified').eq('organization_id',athlete.organization_id).eq('athlete_id',athlete.id).order('run_number');
+        if(r.error)throw r.error;
+        const rows=(r.data||[]) as PersonalResult[];
+        const ids=[...new Set(rows.map(x=>x.session_id))];
+        if(!ids.length)return;
+        const t=await supabase.from('kairos_sessions').select('id,group_id,title,started_on,discipline').eq('organization_id',athlete.organization_id).not('published_at','is',null).in('id',ids).order('started_on',{ascending:false});
+        if(t.error)throw t.error;
+        if(current){setPersonalSessions(t.data||[]);setPersonalResults(rows.filter(x=>t.data?.some(y=>y.id===x.session_id)));}
+      }catch(e){if(current)setPersonalError('Impossibile caricare i risultati personali. Torna alle schede e riprova.');}
+      finally{if(current)setPersonalLoading(false);}
+    })();
+    return ()=>{current=false;};
+  },[personalAthlete,session?.user.id]);
   const loadGroups=useCallback(async()=>{
     if(!session)return;
     setLoading(true);setError('');
@@ -369,7 +420,7 @@ export default function App(){
     setBusy(true); const r=await supabase.auth.signOut();setBusy(false);
     if(r.error)setError('Impossibile uscire: '+r.error.message);
   }
-  function selectGroup(selected:Group){setGroup(selected);setTraining(null);setTrainings([]);setResults([]);void loadTrainings(selected);}
+  function selectGroup(selected:Group){setPersonalAthlete(null);setGroup(selected);setTraining(null);setTrainings([]);setResults([]);void loadTrainings(selected);}
   function selectTraining(selected:Training){setTraining(selected);setResults([]);void loadResults(selected);}
   function refresh(){setRefresher(v=>v+1);if(training)void loadResults(training);else if(group)void loadTrainings(group);else void loadGroups();}
   const notConfigured=!configured;
@@ -406,10 +457,24 @@ export default function App(){
       {!group?<View style={{paddingHorizontal:20,paddingTop:12}}><Button label="ACCETTA INVITO" secondary onPress={()=>setInvitationOpen(true)}/></View>:null}
       {adminAllowed&&!group?<View style={{paddingHorizontal:20,paddingTop:12}}><Button label="⚙ GESTISCI GRUPPI E UTENTI" secondary onPress={()=>setAdminOpen(true)}/></View>:null}
       {group?<View style={styles.breadcrumb}><Pressable onPress={()=>{setGroup(null);setTraining(null);setTrainings([]);setResults([]);setError('');}}><Text style={styles.link}>‹ GRUPPI</Text></Pressable>{training?<Pressable onPress={()=>{setTraining(null);setResults([]);setError('');}}><Text style={styles.link}>‹ ALLENAMENTI</Text></Pressable>:null}</View>:null}
-      <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor={CYAN}/>}>
-        {!group?<><Text style={styles.title}>I tuoi gruppi</Text><Text style={styles.description}>Visualizzi esclusivamente i gruppi per i quali hai un'autorizzazione attiva.</Text>
+      <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading||personalLoading} onRefresh={refresh} tintColor={CYAN}/>}>
+        {!group&&personalAthlete?<><Pressable onPress={()=>setPersonalAthlete(null)}><Text style={styles.link}>‹ TORNA ALLE SCHEDE</Text></Pressable>
+          <Text style={[styles.title,{marginTop:18}]}>{personalAthlete.display_name}</Text>
+          <Text style={styles.description}>{personalAthlete.category||'Scheda atleta'} · Risultati personali pubblicati</Text>
+          {personalSessions.map(t=><View key={t.id} style={styles.card}>
+            <Text style={styles.cardTitle}>{t.title}</Text><Text style={styles.cardHint}>{t.started_on}{t.discipline?' · '+t.discipline:''}</Text>
+            {personalResults.filter(r=>r.session_id===t.id).map(r=><View key={r.id} style={styles.resultRow}>
+              <View style={{flex:1}}><Text style={styles.resultName}>Manche {r.run_number}</Text></View>
+              <View style={{alignItems:'flex-end'}}><Text style={styles.resultTime}>{r.status==='FINISHED'?prettyTime(r.elapsed_us):r.status}</Text><Text style={styles.verification}>{r.timing_verified?'Verificato':'Da verificare'}</Text></View>
+            </View>)}
+          </View>)}
+          {!personalSessions.length&&!personalLoading&&!personalError?<Text style={styles.notice}>Accesso attivo. Non ci sono ancora risultati personali pubblicati.</Text>:null}
+        </>:!group?<>{personalAthletes.length>0?<><Text style={styles.title}>Le tue schede atleta</Text><Text style={styles.description}>Consulta soltanto i risultati personali autorizzati.</Text>
+          {personalAthletes.map(a=><Pressable key={a.organization_id+':'+a.id} style={styles.card} onPress={()=>setPersonalAthlete(a)}><Text style={styles.cardTitle}>{a.display_name}</Text><Text style={styles.cardHint}>{a.category||'Atleta'} · {a.active?'Accesso attivo':'Atleta non attivo'}</Text><Text style={styles.cardHint}>Apri risultati personali ›</Text></Pressable>)}
+        </>:null}
+          {groups.length>0||(!personalAthletes.length&&personalReady)?<><Text style={styles.title}>I tuoi gruppi</Text><Text style={styles.description}>Visualizzi esclusivamente i gruppi per i quali hai un'autorizzazione attiva.</Text></>:null}
           {groups.map(g=><Pressable key={g.id} style={styles.card} onPress={()=>selectGroup(g)}><Text style={styles.cardTitle}>👥 {g.name}</Text><Text style={styles.cardHint}>Apri allenamenti e classifiche  ›</Text></Pressable>)}
-          {!groups.length&&!loading?<Text style={styles.notice}>Nessun gruppo autorizzato. Se hai ricevuto un codice, premi ACCETTA INVITO. Altrimenti contatta il responsabile KAIROS.</Text>:null}
+          {!groups.length&&!loading&&personalReady&&!personalAthletes.length?<Text style={styles.notice}>Nessun gruppo autorizzato. Se hai ricevuto un codice, premi ACCETTA INVITO. Altrimenti contatta il responsabile KAIROS.</Text>:null}
         </>:!training?<><Text style={styles.title}>{group.name}</Text><Text style={styles.description}>Allenamenti del gruppo selezionato.</Text>
           {trainings.map(t=><Pressable key={t.id} style={styles.card} onPress={()=>selectTraining(t)}><Text style={styles.cardTitle}>{t.title}</Text><Text style={styles.cardHint}>{t.started_on}{t.discipline?' · '+t.discipline:''}</Text><Text style={styles.cardHint}>Consulta risultati ›</Text></Pressable>)}
           {!trainings.length&&!loading?<Text style={styles.notice}>Nessun allenamento ancora pubblicato.</Text>:null}
@@ -422,7 +487,8 @@ export default function App(){
           {!results.length&&!loading?<Text style={styles.notice}>Nessun risultato disponibile.</Text>:null}
           <Text style={styles.footer}>I risultati non verificati non costituiscono tempi ufficiali.</Text>
         </>}
-        {loading?<ActivityIndicator color={CYAN} style={{marginVertical:16}}/>:null}
+        {loading||personalLoading?<ActivityIndicator color={CYAN} style={{marginVertical:16}}/>:null}
+        {personalError?<Text style={styles.error}>{personalError}</Text>:null}
         {error?<Text style={styles.error}>{error}</Text>:null}
       </ScrollView>
     </View>}
