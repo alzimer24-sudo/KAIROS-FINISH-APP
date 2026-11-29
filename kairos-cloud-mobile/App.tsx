@@ -10,6 +10,9 @@ import { createClient } from '@supabase/supabase-js';
 import type { Session } from '@supabase/supabase-js';
 import { configured, supabase } from './supabase';
 import AdminGroups from './AdminGroups';
+import Analysis from './Analysis';
+type Tab='home'|'search'|'ranking'|'compare'|'profile';
+const tabs:{id:Tab;icon:string;label:string}[]=[{id:'home',icon:'⌂',label:'Home'},{id:'search',icon:'⌕',label:'Ricerca'},{id:'ranking',icon:'🏆',label:'Classifiche'},{id:'compare',icon:'▥',label:'Confronti'},{id:'profile',icon:'◎',label:'Profilo'}];
 
 type PersonalAthlete = {id:string;organization_id:string;display_name:string;category:string;active:boolean};
 type PersonalResult = Result & {session_id:string;athlete_id:string;organization_id:string};
@@ -288,6 +291,8 @@ export default function App(){
   const [training,setTraining]=useState<Training|null>(null);
   const [refresher,setRefresher]=useState(0);
   const [adminOpen,setAdminOpen]=useState(false);
+  const [tab,setTab]=useState<Tab>('home');
+  useEffect(()=>{setTab('home');},[session?.user.id]);
   const [invitationOpen,setInvitationOpen]=useState(false);
   const [adminAllowed,setAdminAllowed]=useState(false);
 
@@ -420,6 +425,7 @@ export default function App(){
     setBusy(true); const r=await supabase.auth.signOut();setBusy(false);
     if(r.error)setError('Impossibile uscire: '+r.error.message);
   }
+  function changeTab(next:Tab){setTab(next);setGroup(null);setTraining(null);setPersonalAthlete(null);setError('');}
   function selectGroup(selected:Group){setPersonalAthlete(null);setGroup(selected);setTraining(null);setTrainings([]);setResults([]);void loadTrainings(selected);}
   function selectTraining(selected:Training){setTraining(selected);setResults([]);void loadResults(selected);}
   function refresh(){setRefresher(v=>v+1);if(training)void loadResults(training);else if(group)void loadTrainings(group);else void loadGroups();}
@@ -449,13 +455,20 @@ export default function App(){
         {error?<Text style={styles.error}>{error}</Text>:null}
         <Text style={styles.footer}>Non è prevista l’iscrizione libera: il responsabile autorizza personalmente ogni account.</Text>
       </ScrollView>
-    </KeyboardAvoidingView>:invitationOpen?<AcceptInvitation key={session.user.id} email={session.user.email||''} onBack={()=>setInvitationOpen(false)} onAccepted={()=>{setInvitationOpen(false);setGroup(null);setTraining(null);setRefresher(n=>n+1);}}/>:adminOpen?<AdminGroups userId={session.user.id} onBack={()=>{setAdminOpen(false);setRefresher(n=>n+1);}} onChanged={()=>setRefresher(n=>n+1)}/>:<View style={{flex:1}}>
+    </KeyboardAvoidingView>:invitationOpen?<AcceptInvitation key={session.user.id} email={session.user.email||''} onBack={()=>setInvitationOpen(false)} onAccepted={()=>{setInvitationOpen(false);setTab('home');setGroup(null);setTraining(null);setRefresher(n=>n+1);}}/>:adminOpen?<AdminGroups userId={session.user.id} onBack={()=>{setAdminOpen(false);setRefresher(n=>n+1);}} onChanged={()=>setRefresher(n=>n+1)}/>:<View style={{flex:1}}>
       <View style={styles.account}>
         <Text style={{color:MUTED,flex:1,fontSize:12}} numberOfLines={1}>{session.user.email}</Text>
         <Pressable onPress={()=>void signOut()} disabled={busy}><Text style={{color:CYAN,fontWeight:'700'}}>Esci</Text></Pressable>
       </View>
-      {!group?<View style={{paddingHorizontal:20,paddingTop:12}}><Button label="ACCETTA INVITO" secondary onPress={()=>setInvitationOpen(true)}/></View>:null}
-      {adminAllowed&&!group?<View style={{paddingHorizontal:20,paddingTop:12}}><Button label="⚙ GESTISCI GRUPPI E UTENTI" secondary onPress={()=>setAdminOpen(true)}/></View>:null}
+      {tab==='profile'?<ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.title}>Profilo</Text>
+        <Text style={styles.description}>{session.user.email}</Text>
+        <View style={styles.card}><Text style={styles.cardTitle}>Accesso KAIROS CLOUD</Text><Text style={styles.cardHint}>Schede personali: {personalAthletes.length} · Gruppi autorizzati: {groups.length}</Text></View>
+        <Button label="ACCETTA INVITO" secondary onPress={()=>setInvitationOpen(true)}/>
+        {adminAllowed?<Button label="GESTISCI GRUPPI E UTENTI" onPress={()=>setAdminOpen(true)}/>:null}
+        <Button label="AGGIORNA AUTORIZZAZIONI" secondary onPress={()=>setRefresher(n=>n+1)}/>
+        <Button label="ESCI" secondary onPress={()=>void signOut()} disabled={busy}/>
+      </ScrollView>:tab!=='home'?<Analysis key={session.user.id+':'+tab} userId={session.user.id} groups={groups} mode={tab}/>:<>
       {group?<View style={styles.breadcrumb}><Pressable onPress={()=>{setGroup(null);setTraining(null);setTrainings([]);setResults([]);setError('');}}><Text style={styles.link}>‹ GRUPPI</Text></Pressable>{training?<Pressable onPress={()=>{setTraining(null);setResults([]);setError('');}}><Text style={styles.link}>‹ ALLENAMENTI</Text></Pressable>:null}</View>:null}
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading||personalLoading} onRefresh={refresh} tintColor={CYAN}/>}>
         {!group&&personalAthlete?<><Pressable onPress={()=>setPersonalAthlete(null)}><Text style={styles.link}>‹ TORNA ALLE SCHEDE</Text></Pressable>
@@ -469,12 +482,20 @@ export default function App(){
             </View>)}
           </View>)}
           {!personalSessions.length&&!personalLoading&&!personalError?<Text style={styles.notice}>Accesso attivo. Non ci sono ancora risultati personali pubblicati.</Text>:null}
-        </>:!group?<>{personalAthletes.length>0?<><Text style={styles.title}>Le tue schede atleta</Text><Text style={styles.description}>Consulta soltanto i risultati personali autorizzati.</Text>
+        </>:!group?<><Text style={styles.title}>Il tuo KAIROS</Text><Text style={styles.description}>Allenamenti, risultati e analisi delle prestazioni.</Text>
+          <View style={{flexDirection:'row',gap:10,marginBottom:12}}>
+            <View style={[styles.card,{flex:1}]}><Text style={styles.cardHint}>Schede atleta</Text><Text style={[styles.title,{color:CYAN,marginBottom:0}]}>{personalAthletes.length}</Text></View>
+            <View style={[styles.card,{flex:1}]}><Text style={styles.cardHint}>Gruppi autorizzati</Text><Text style={[styles.title,{color:CYAN,marginBottom:0}]}>{groups.length}</Text></View>
+          </View>
+          <Button label="RICERCA RISULTATI" onPress={()=>changeTab('search')}/>
+          <Button label="CONFRONTA PRESTAZIONI" secondary onPress={()=>changeTab('compare')}/>
+          {adminAllowed?<Button label="GESTISCI GRUPPI E UTENTI" secondary onPress={()=>setAdminOpen(true)}/>:null}
+          {personalAthletes.length>0?<><Text style={styles.title}>Le tue schede atleta</Text><Text style={styles.description}>Consulta soltanto i risultati personali autorizzati.</Text>
           {personalAthletes.map(a=><Pressable key={a.organization_id+':'+a.id} style={styles.card} onPress={()=>setPersonalAthlete(a)}><Text style={styles.cardTitle}>{a.display_name}</Text><Text style={styles.cardHint}>{a.category||'Atleta'} · {a.active?'Accesso attivo':'Atleta non attivo'}</Text><Text style={styles.cardHint}>Apri risultati personali ›</Text></Pressable>)}
         </>:null}
           {groups.length>0||(!personalAthletes.length&&personalReady)?<><Text style={styles.title}>I tuoi gruppi</Text><Text style={styles.description}>Visualizzi esclusivamente i gruppi per i quali hai un'autorizzazione attiva.</Text></>:null}
           {groups.map(g=><Pressable key={g.id} style={styles.card} onPress={()=>selectGroup(g)}><Text style={styles.cardTitle}>👥 {g.name}</Text><Text style={styles.cardHint}>Apri allenamenti e classifiche  ›</Text></Pressable>)}
-          {!groups.length&&!loading&&personalReady&&!personalAthletes.length?<Text style={styles.notice}>Nessun gruppo autorizzato. Se hai ricevuto un codice, premi ACCETTA INVITO. Altrimenti contatta il responsabile KAIROS.</Text>:null}
+          {!groups.length&&!loading&&personalReady&&!personalAthletes.length?<Text style={styles.notice}>Nessuna scheda o gruppo autorizzato. Apri Profilo per accettare un invito.</Text>:null}
         </>:!training?<><Text style={styles.title}>{group.name}</Text><Text style={styles.description}>Allenamenti del gruppo selezionato.</Text>
           {trainings.map(t=><Pressable key={t.id} style={styles.card} onPress={()=>selectTraining(t)}><Text style={styles.cardTitle}>{t.title}</Text><Text style={styles.cardHint}>{t.started_on}{t.discipline?' · '+t.discipline:''}</Text><Text style={styles.cardHint}>Consulta risultati ›</Text></Pressable>)}
           {!trainings.length&&!loading?<Text style={styles.notice}>Nessun allenamento ancora pubblicato.</Text>:null}
@@ -491,11 +512,17 @@ export default function App(){
         {personalError?<Text style={styles.error}>{personalError}</Text>:null}
         {error?<Text style={styles.error}>{error}</Text>:null}
       </ScrollView>
+      </>}
+      <View style={styles.tabBar}>{tabs.map(t=><Pressable accessibilityRole="tab" accessibilityState={{selected:tab===t.id}} key={t.id} onPress={()=>changeTab(t.id)} style={[styles.tabItem,tab===t.id&&{borderTopColor:CYAN}]}><Text style={[styles.tabIcon,{color:tab===t.id?CYAN:MUTED}]}>{t.icon}</Text><Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[styles.tabLabel,{color:tab===t.id?CYAN:MUTED}]}>{t.label}</Text></Pressable>)}</View>
     </View>}
   </SafeAreaView>;
 }
 const styles=StyleSheet.create({
  root:{flex:1,backgroundColor:BG},
+ tabBar:{flexDirection:'row',backgroundColor:PANEL,borderTopWidth:1,borderColor:BORDER,paddingBottom:8},
+ tabItem:{flex:1,alignItems:'center',justifyContent:'center',borderTopWidth:2,borderTopColor:'transparent',paddingVertical:9,minWidth:0},
+ tabIcon:{fontSize:22,fontWeight:'700'},
+ tabLabel:{fontSize:10,fontWeight:'700',marginTop:4},
  header:{paddingHorizontal:22,paddingTop:22,paddingBottom:16,borderBottomWidth:1,borderColor:BORDER},
  brand:{color:WHITE,fontSize:28,fontWeight:'900',letterSpacing:2},
  subBrand:{color:MUTED,fontSize:10,letterSpacing:1.5,marginTop:5},
