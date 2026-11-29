@@ -13,6 +13,8 @@ concurrency:
 jobs:
   android:
     name: Compila APK Android KAIROS CLOUD
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -103,3 +105,15 @@ jobs:
           path: kairos-cloud-mobile/build-output/KAIROS-CLOUD-TEST.apk
           retention-days: 7
           if-no-files-found: error
+
+      - name: Pubblica APK di prova con link diretto
+        if: github.ref == 'refs/heads/fix/cloud-password-recovery'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag=kairos-cloud-test
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "KAIROS CLOUD - Android test" --notes "APK di collaudo Android, firma debug. Non destinato alla distribuzione definitiva."
+          fi
+          gh release upload "$tag" build-output/KAIROS-CLOUD-TEST.apk --repo "$GITHUB_REPOSITORY" --clobber
