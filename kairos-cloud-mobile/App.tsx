@@ -60,6 +60,7 @@ function Recovery({initialEmail,link,onBack}:{initialEmail:string;link:string|nu
   const [verified,setVerified]=useState(false);
   const [password,setPassword]=useState('');
   const [repeat,setRepeat]=useState('');
+  const [showPassword,setShowPassword]=useState(false);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
   const handled=React.useRef<string|null>(null);
@@ -89,14 +90,15 @@ function Recovery({initialEmail,link,onBack}:{initialEmail:string;link:string|nu
     }catch{setMessage('Invio non riuscito.');}finally{setBusy(false);}
   }
   async function reset(){
-    if(!verified)return;
+    if(busy)return;
+    if(!verified){setMessage('Prima apri il nuovo link di recupero ricevuto via email.');return;}
     if(password.length<12||password!==repeat){setMessage('Usa almeno 12 caratteri e verifica che le password coincidano.');return;}
     setBusy(true);setMessage('');
     try{
       const client=getRecoveryClient();
       const u=await client.auth.updateUser({password});
-      if(u.error){setMessage('Password non aggiornata. Riprova o richiedi un nuovo link.');return;}
-      setPassword('');setRepeat('');setVerified(false);
+      if(u.error){setMessage('Password non aggiornata: '+u.error.message);return;}
+      setPassword('');setRepeat('');setShowPassword(false);setVerified(false);
       try{await client.auth.signOut({scope:'local'});}catch{ /* session not persisted */ }
       recoveryMemory.clear();
       Alert.alert('Password aggiornata','Ora accedi con la nuova password.',[{text:'OK',onPress:onBack}],{cancelable:false});
@@ -112,7 +114,7 @@ function Recovery({initialEmail,link,onBack}:{initialEmail:string;link:string|nu
     onBack();
   }
   return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.center}>
+    <ScrollView keyboardShouldPersistTaps="always" keyboardDismissMode="on-drag" contentContainerStyle={styles.center}>
       <Text style={styles.title}>Recupera password</Text>
       {!verified?<>
         <Text style={styles.description}>Richiedi il link via email e aprilo sullo stesso telefono.</Text>
@@ -121,10 +123,12 @@ function Recovery({initialEmail,link,onBack}:{initialEmail:string;link:string|nu
         <Button label="INVIA LINK DI RECUPERO" onPress={()=>void send()} disabled={busy}/>
       </>:<>
         <Text style={styles.inputLabel}>Nuova password (almeno 12 caratteri)</Text>
-        <TextInput style={styles.input} value={password} onChangeText={setPassword} editable={!busy} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="newPassword"/>
+        <TextInput style={styles.input} value={password} onChangeText={setPassword} editable={!busy} secureTextEntry={!showPassword} autoCapitalize="none" autoCorrect={false} textContentType="newPassword"/>
         <Text style={styles.inputLabel}>Ripeti password</Text>
-        <TextInput style={styles.input} value={repeat} onChangeText={setRepeat} editable={!busy} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="newPassword"/>
-        <Button label="SALVA NUOVA PASSWORD" onPress={()=>void reset()} disabled={busy}/>
+        <TextInput style={styles.input} value={repeat} onChangeText={setRepeat} editable={!busy} secureTextEntry={!showPassword} autoCapitalize="none" autoCorrect={false} textContentType="newPassword"/>
+        <Pressable accessibilityRole="button" accessibilityLabel={showPassword?"Nascondi password":"Mostra password"} onPress={()=>setShowPassword(v=>!v)} style={{paddingVertical:12}}><Text style={styles.link}>{showPassword?"NASCONDI PASSWORD":"MOSTRA PASSWORD"}</Text></Pressable>
+        <Text style={styles.cardHint}>{password.length}/12 caratteri minimi{repeat.length>0?(password===repeat?" · Le password coincidono":" · Le password non coincidono"):""}</Text>
+        <Button label={busy?"SALVATAGGIO IN CORSO…":"SALVA NUOVA PASSWORD"} onPress={()=>void reset()} disabled={busy}/>
       </>}
       {busy?<ActivityIndicator color={CYAN}/>:null}
       {message?<Text style={styles.notice}>{message}</Text>:null}
@@ -145,6 +149,7 @@ export default function App(){
   },[]);
   const [email,setEmail]=useState('');
   const [password,setPassword]=useState('');
+  const [showLoginPassword,setShowLoginPassword]=useState(false);
   const [busy,setBusy]=useState(false);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState('');
@@ -207,7 +212,7 @@ export default function App(){
     const r=await supabase.auth.signInWithPassword({email:email.trim(),password});
     setBusy(false);
     if(r.error)setError('Accesso non riuscito: '+r.error.message);
-    else setPassword('');
+    else {setPassword('');setShowLoginPassword(false);}
   }
   async function signOut(){
     setBusy(true); const r=await supabase.auth.signOut();setBusy(false);
@@ -231,7 +236,8 @@ export default function App(){
         <Text style={styles.inputLabel}>Email</Text>
         <TextInput style={styles.input} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="username" placeholder="nome@esempio.it" placeholderTextColor="#819baa"/>
         <Text style={styles.inputLabel}>Password</Text>
-        <TextInput style={styles.input} value={password} onChangeText={setPassword} secureTextEntry textContentType="password" placeholder="Password personale" placeholderTextColor="#819baa"/>
+        <TextInput style={styles.input} value={password} onChangeText={setPassword} secureTextEntry={!showLoginPassword} autoCapitalize="none" autoCorrect={false} textContentType="password" placeholder="Password personale" placeholderTextColor="#819baa"/>
+        <Pressable accessibilityRole="button" accessibilityLabel={showLoginPassword?"Nascondi password":"Mostra password"} onPress={()=>setShowLoginPassword(v=>!v)} style={{paddingVertical:12}}><Text style={styles.link}>{showLoginPassword?"NASCONDI PASSWORD":"MOSTRA PASSWORD"}</Text></Pressable>
         <Button label={busy?'ACCESSO…':'ENTRA IN KAIROS CLOUD'} onPress={()=>void login()} disabled={busy||notConfigured}/>
         {configured?<Button label="PASSWORD DIMENTICATA?" secondary onPress={()=>{setRecovering(true);setPassword('');setError('');}} disabled={busy}/>:null}
         {notConfigured?<Text style={styles.notice}>Versione di sviluppo: il progetto Supabase non è ancora collegato. Nessun dato reale è accessibile.</Text>:null}
