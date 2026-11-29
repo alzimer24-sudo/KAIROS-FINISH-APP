@@ -182,7 +182,7 @@ function Register({initialEmail,link,onBack}:{initialEmail:string;link:string|nu
   async function register(){
     if(busy)return;
     const address=email.trim().toLowerCase(),code=token.trim().toLowerCase();
-    if(!/^\S+@\S+\.\S+$/.test(address)||! /^[0-9a-f]{64}$/.test(code)){setMessage('Inserisci email e codice invito completo.');return;}
+    if(!/^\S+@\S+\.\S+$/.test(address)||! /^(?:[0-9]{8}|[0-9a-f]{64})$/.test(code)){setMessage('Inserisci email e codice invito completo.');return;}
     if(password.length<12||password!==repeat){setMessage('Usa almeno 12 caratteri e verifica che le password coincidano.');return;}
     setBusy(true);setMessage('');
     try{
@@ -228,12 +228,12 @@ function AcceptInvitation({email,onBack,onAccepted}:{email:string;onBack:()=>voi
   async function accept(){
     if(busy)return;
     const code=token.trim().toLowerCase();
-    if(!/^[0-9a-f]{64}$/.test(code)){setMessage('Incolla il codice completo di 64 caratteri ricevuto dal responsabile.');return;}
+    if(!/^(?:[0-9]{8}|[0-9a-f]{64})$/.test(code)){setMessage('Inserisci il codice numerico di 8 cifre o il vecchio codice completo.');return;}
     setBusy(true);setMessage('');
     try{
-      const r=await supabase.rpc('kairos_accept_invitation',{p_token:code});
+      const r=/^[0-9]{8}$/.test(code)?await supabase.rpc('kairos_accept_pin_invitation',{p_pin:code}):await supabase.rpc('kairos_accept_invitation',{p_token:code});
       if(r.error){setMessage(r.error.message);return;}
-      if(!r.data?.length){setMessage('Invito non confermato. Contatta il responsabile.');return;}
+      if(!r.data?.length){setMessage('Codice non valido, scaduto o troppi tentativi. Verifica l’email e riprova dopo 15 minuti se necessario.');return;}
       setToken('');
       Alert.alert('Invito accettato','Le autorizzazioni sono state aggiornate.',[{text:'OK',onPress:onAccepted}],{cancelable:false});
     }catch{setMessage('Connessione non riuscita. Controlla i tuoi gruppi prima di riprovare.');}
@@ -244,7 +244,7 @@ function AcceptInvitation({email,onBack,onAccepted}:{email:string;onBack:()=>voi
       <Text style={styles.title}>Accetta invito</Text>
       <Text style={styles.description}>L’invito deve essere destinato alla tua email verificata: {email}. Non condividere il codice.</Text>
       <Text style={styles.inputLabel}>Codice invito</Text>
-      <TextInput style={styles.input} value={token} onChangeText={setToken} editable={!busy} autoCapitalize="none" autoCorrect={false} secureTextEntry maxLength={128} placeholder="Incolla il codice ricevuto" placeholderTextColor="#819baa"/>
+      <TextInput style={styles.input} value={token} onChangeText={setToken} editable={!busy} autoCapitalize="none" autoCorrect={false} secureTextEntry maxLength={128} placeholder="Codice di 8 cifre" placeholderTextColor="#819baa"/>
       <Button label={busy?'VERIFICA…':'ACCETTA INVITO'} onPress={()=>void accept()} disabled={busy||!token.trim()}/>
       {message?<Text style={styles.error}>{message}</Text>:null}
       <Button label="TORNA AI GRUPPI" secondary onPress={onBack} disabled={busy}/>
