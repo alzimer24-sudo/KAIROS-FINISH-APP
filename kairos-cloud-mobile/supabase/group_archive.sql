@@ -8,7 +8,8 @@ declare org uuid; old_archived timestamptz; clean_name text:=btrim(p_name);
 begin
  if auth.uid() is null then raise exception 'Non autorizzato' using errcode='42501'; end if;
  select g.organization_id,g.archived_at into org,old_archived from public.kairos_groups g where g.id=p_group for update;
- if org is null or not public.kairos_is_org_admin(org) then raise exception 'Non autorizzato' using errcode='42501'; end if;
+ -- Owners/admins retain club-wide management; coaches only assigned groups.
+ if org is null or not public.kairos_is_group_staff(p_group) then raise exception 'Non autorizzato' using errcode='42501'; end if;
  if clean_name is null or length(clean_name) not between 1 and 120 or p_archived is null then raise exception 'Dati gruppo non validi'; end if;
  update public.kairos_groups set name=clean_name,archived_at=case when p_archived then coalesce(old_archived,now()) else null end where id=p_group;
  if p_archived and old_archived is null then
