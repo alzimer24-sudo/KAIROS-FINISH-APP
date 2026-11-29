@@ -136,6 +136,89 @@ function Recovery({initialEmail,link,onBack}:{initialEmail:string;link:string|nu
     </ScrollView>
   </KeyboardAvoidingView>;
 }
+const SIGNUP_URL='kairoscloud://confirm-email';
+function signupUrl(url:string|null){return !!url&&(url===SIGNUP_URL||url.startsWith(SIGNUP_URL+'?')||url.startsWith(SIGNUP_URL+'#'));}
+let signupClient:ReturnType<typeof createClient>|undefined;
+function getSignupClient(){
+  if(!signupClient){
+    enablePkceCrypto();
+    signupClient=createClient(process.env.EXPO_PUBLIC_SUPABASE_URL!,process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!,{
+      auth:{storage:recoveryStorage,storageKey:'kairos-signup-pkce',persistSession:true,autoRefreshToken:false,detectSessionInUrl:false,flowType:'pkce'}
+    });
+  }
+  return signupClient;
+}
+function Register({initialEmail,link,onBack}:{initialEmail:string;link:string|null;onBack:(email:string)=>void}){
+  const [email,setEmail]=useState(initialEmail);
+  const [token,setToken]=useState('');
+  const [password,setPassword]=useState('');
+  const [repeat,setRepeat]=useState('');
+  const [show,setShow]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [sent,setSent]=useState(false);
+  const [message,setMessage]=useState('');
+  const handled=React.useRef<string|null>(null);
+  useEffect(()=>{
+    if(!link||handled.current===link||!signupUrl(link))return;
+    handled.current=link;setBusy(true);setMessage('');
+    void(async()=>{
+      try{
+        const code=new URL(link).searchParams.get('code');
+        if(!code){setMessage('Link di conferma non valido o scaduto. Contatta il responsabile.');return;}
+        const client=getSignupClient();
+        const r=await client.auth.exchangeCodeForSession(code);
+        if(r.error||!r.data.session||!r.data.user?.email_confirmed_at){setMessage('Conferma non completata. Prova ad accedere o contatta il responsabile.');return;}
+        const address=r.data.user.email||email;
+        try{await client.auth.signOut({scope:'local'});}catch{}
+        recoveryMemory.delete('kairos-signup-pkce');
+        setToken('');setPassword('');setRepeat('');setShow(false);
+        Alert.alert('Email confermata','Accedi con la tua password e apri ACCETTA INVITO per inserire il codice personale.',[{text:'OK',onPress:()=>onBack(address)}],{cancelable:false});
+      }catch{setMessage('Conferma non completata. Prova ad accedere o contatta il responsabile.');}
+      finally{setBusy(false);}
+    })();
+  },[link]);
+  async function register(){
+    if(busy)return;
+    const address=email.trim().toLowerCase(),code=token.trim().toLowerCase();
+    if(!/^\S+@\S+\.\S+$/.test(address)||! /^[0-9a-f]{64}$/.test(code)){setMessage('Inserisci email e codice invito completo.');return;}
+    if(password.length<12||password!==repeat){setMessage('Usa almeno 12 caratteri e verifica che le password coincidano.');return;}
+    setBusy(true);setMessage('');
+    try{
+      const proof=await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256,code);
+      const client=getSignupClient();
+      const r=await client.auth.signUp({email:address,password,options:{emailRedirectTo:SIGNUP_URL,data:{kairos_invite_proof:proof}}});
+      if(r.error){setMessage('Registrazione non completata: '+r.error.message);return;}
+      if(r.data.session){
+        try{await client.auth.signOut({scope:'local'});}catch{}
+        recoveryMemory.delete('kairos-signup-pkce');
+        setMessage('Configurazione non prevista: la conferma email deve essere obbligatoria. Contatta il responsabile.');return;
+      }
+      setPassword('');setRepeat('');setShow(false);setToken('');setSent(true);
+      setMessage('Controlla la posta e apri il link di conferma su questo telefono. Conserva il codice invito originale: servirà dopo l’accesso.');
+    }catch{setMessage('Connessione non riuscita. Controlla la posta prima di riprovare.');}
+    finally{setBusy(false);}
+  }
+  return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
+    <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={styles.center}>
+      <Text style={styles.title}>Registrati con invito</Text>
+      <Text style={styles.description}>Usa l’email a cui è destinato l’invito. L’accesso ai dati sarà attivato solo dopo la conferma e l’accettazione dell’invito.</Text>
+      {!sent?<><Text style={styles.inputLabel}>Email</Text>
+      <TextInput style={styles.input} value={email} onChangeText={setEmail} editable={!busy} autoCapitalize="none" autoCorrect={false} keyboardType="email-address"/>
+      <Text style={styles.inputLabel}>Codice invito</Text>
+      <TextInput style={styles.input} value={token} onChangeText={setToken} editable={!busy} autoCapitalize="none" autoCorrect={false} secureTextEntry/>
+      <Text style={styles.inputLabel}>Password (almeno 12 caratteri)</Text>
+      <TextInput style={styles.input} value={password} onChangeText={setPassword} editable={!busy} autoCapitalize="none" autoCorrect={false} secureTextEntry={!show} textContentType="newPassword"/>
+      <Text style={styles.inputLabel}>Ripeti password</Text>
+      <TextInput style={styles.input} value={repeat} onChangeText={setRepeat} editable={!busy} autoCapitalize="none" autoCorrect={false} secureTextEntry={!show} textContentType="newPassword"/>
+      <Button label={show?'NASCONDI PASSWORD':'MOSTRA PASSWORD'} secondary onPress={()=>setShow(v=>!v)} disabled={busy}/>
+      <Text style={styles.cardHint}>{password.length}/12 caratteri minimi{repeat.length>0?(password===repeat?' · Coincidono':' · Non coincidono'):''}</Text>
+      <Button label={busy?'REGISTRAZIONE…':'CREA ACCOUNT'} onPress={()=>void register()} disabled={busy}/></>:null}
+      {busy?<ActivityIndicator color={CYAN}/>:null}
+      {message?<Text style={styles.notice}>{message}</Text>:null}
+      <Button label="TORNA ALL’ACCESSO" secondary onPress={()=>onBack(email)} disabled={busy}/>
+    </ScrollView>
+  </KeyboardAvoidingView>;
+}
 function AcceptInvitation({email,onBack,onAccepted}:{email:string;onBack:()=>void;onAccepted:()=>void}){
   const [token,setToken]=useState('');
   const [busy,setBusy]=useState(false);
@@ -171,8 +254,10 @@ export default function App(){
   const [ready,setReady]=useState(false);
   const [recovering,setRecovering]=useState(false);
   const [recoveryLink,setRecoveryLink]=useState<string|null>(null);
+  const [registering,setRegistering]=useState(false);
+  const [signupLink,setSignupLink]=useState<string|null>(null);
   useEffect(()=>{
-    function handle(url:string|null){if(recoveryUrl(url)){setRecoveryLink(url);setRecovering(true);}}
+    function handle(url:string|null){if(recoveryUrl(url)){setRegistering(false);setSignupLink(null);setRecoveryLink(url);setRecovering(true);}else if(signupUrl(url)){setRecovering(false);setRecoveryLink(null);setSignupLink(url);setRegistering(true);}}
     const sub=Linking.addEventListener('url',({url})=>handle(url));
     void Linking.getInitialURL().then(handle).catch(()=>{});
     return ()=>sub.remove();
@@ -260,7 +345,7 @@ export default function App(){
       <Text style={styles.brand}>KAIROS <Text style={{color:CYAN}}>CLOUD</Text></Text>
       <Text style={styles.subBrand}>RISULTATI E CLASSIFICHE · ACCESSO PRIVATO</Text>
     </View>
-    {!session&&recovering&&configured?<Recovery initialEmail={email} link={recoveryLink} onBack={()=>{setRecovering(false);setRecoveryLink(null);setError('');}}/>:!session?<KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
+    {!session&&registering&&configured?<Register initialEmail={email} link={signupLink} onBack={address=>{setRegistering(false);setSignupLink(null);setEmail(address);setError('');}}/>:!session&&recovering&&configured?<Recovery initialEmail={email} link={recoveryLink} onBack={()=>{setRecovering(false);setRecoveryLink(null);setError('');}}/>:!session?<KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.center}>
         <Text style={styles.title}>Accedi al tuo gruppo</Text>
         <Text style={styles.description}>Solo gli utenti invitati dal responsabile possono consultare allenamenti, tempi e classifiche.</Text>
@@ -271,6 +356,7 @@ export default function App(){
         <Pressable accessibilityRole="button" accessibilityLabel={showLoginPassword?"Nascondi password":"Mostra password"} onPress={()=>setShowLoginPassword(v=>!v)} style={{paddingVertical:12}}><Text style={styles.link}>{showLoginPassword?"NASCONDI PASSWORD":"MOSTRA PASSWORD"}</Text></Pressable>
         <Button label={busy?'ACCESSO…':'ENTRA IN KAIROS CLOUD'} onPress={()=>void login()} disabled={busy||notConfigured}/>
         {configured?<Button label="PASSWORD DIMENTICATA?" secondary onPress={()=>{setRecovering(true);setPassword('');setError('');}} disabled={busy}/>:null}
+        {configured?<Button label="REGISTRATI CON INVITO" secondary onPress={()=>{setRegistering(true);setPassword('');setError('');}} disabled={busy}/>:null}
         {notConfigured?<Text style={styles.notice}>Versione di sviluppo: il progetto Supabase non è ancora collegato. Nessun dato reale è accessibile.</Text>:null}
         {error?<Text style={styles.error}>{error}</Text>:null}
         <Text style={styles.footer}>Non è prevista l’iscrizione libera: il responsabile autorizza personalmente ogni account.</Text>
