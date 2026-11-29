@@ -6,7 +6,7 @@ type Organization={organization_id:string; role:string; kairos_organizations:{na
 type Group={id:string; organization_id:string; name:string};
 type Member={user_id:string;email:string};
 type InviteRole='coach'|'athlete'|'guardian';
-type Athlete={id:string;display_name:string;category:string};
+type Athlete={id:string;display_name:string;category:string;active:boolean};
 const C={bg:'#06111d',panel:'#0b253b',border:'#215277',text:'#f1f7fb',muted:'#a9c2d7',cyan:'#54d9fb',error:'#ff9999'};
 function Action({text,onPress,disabled=false}:{text:string;onPress:()=>void;disabled?:boolean}) {
  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.action,disabled&&{opacity:0.45}]}><Text style={styles.actionText}>{text}</Text></Pressable>;
@@ -26,14 +26,43 @@ export default function AdminGroups({userId,onBack,onChanged}:{userId:string;onB
  const [inviteEmail,setInviteEmail]=useState('');
  const [athletes,setAthletes]=useState<Athlete[]>([]);
  const [athleteId,setAthleteId]=useState('');
+ const [athleteGroups,setAthleteGroups]=useState<{athlete_id:string;group_id:string}[]>([]);
+ const [athleteEdit,setAthleteEdit]=useState<string|null>(null);
+ const [athleteName,setAthleteName]=useState('');
+ const [athleteCategory,setAthleteCategory]=useState('');
+ const [athleteActive,setAthleteActive]=useState(true);
+ const [chosenGroups,setChosenGroups]=useState<string[]>([]);
+ const [athleteSearch,setAthleteSearch]=useState('');
+ const [athleteBusy,setAthleteBusy]=useState(false);
+ const [athleteRefresh,setAthleteRefresh]=useState(0);
+ const [athleteReady,setAthleteReady]=useState(false);
  const [invite,setInvite]=useState<{token:string;email:string;expires:string;id:string}|null>(null);
  const [inviting,setInviting]=useState(false);
  useEffect(()=>{
   let current=true;
-  setAthletes([]);setAthleteId('');setInvite(null);
-  if(selectedOrg)void supabase.from('kairos_athletes').select('id,display_name,category').eq('organization_id',selectedOrg).eq('active',true).order('display_name').then(r=>{if(current){if(r.error)setError('Impossibile caricare gli atleti: '+r.error.message);else setAthletes(r.data||[]);}});
+  setAthleteReady(false);
+  if(selectedOrg)void Promise.all([
+   supabase.from('kairos_athletes').select('id,display_name,category,active').eq('organization_id',selectedOrg).order('display_name'),
+   supabase.from('kairos_group_athletes').select('athlete_id,group_id').eq('organization_id',selectedOrg)
+  ]).then(([a,g])=>{if(!current)return;if(a.error||g.error){setError('Impossibile caricare anagrafica: '+(a.error||g.error)?.message);return;}setAthletes(a.data||[]);setAthleteGroups(g.data||[]);setAthleteId(prev=>a.data?.some(x=>x.id===prev&&x.active)?prev:'');setAthleteReady(true);}).catch(()=>{if(current)setError('Connessione non riuscita.');});
   return ()=>{current=false;};
- },[selectedOrg]);
+ },[selectedOrg,athleteRefresh]);
+ useEffect(()=>{setAthletes([]);setAthleteGroups([]);setAthleteId('');setInvite(null);setAthleteEdit(null);setAthleteSearch('');},[selectedOrg]);
+ function openAthlete(a?:Athlete){
+  setAthleteEdit(a?.id||'new');setAthleteName(a?.display_name||'');setAthleteCategory(a?.category||'');setAthleteActive(a?.active??true);
+  setChosenGroups(a?athleteGroups.filter(g=>g.athlete_id===a.id).map(g=>g.group_id):selectedGroup?[selectedGroup.id]:[]);
+ }
+ async function saveAthlete(){
+  if(!athleteReady||athleteBusy||!athleteEdit||!selectedOrg||!athleteName.trim())return;
+  setAthleteBusy(true);setError('');setMessage('');
+  try{
+   const r=await supabase.rpc('kairos_save_athlete',{p_org:selectedOrg,p_id:athleteEdit==='new'?null:athleteEdit,p_name:athleteName.trim(),p_category:athleteCategory.trim(),p_active:athleteActive,p_groups:chosenGroups});
+   if(r.error){Alert.alert('Atleta non salvato',r.error.message);return;}
+   if(athleteActive)setAthleteId(r.data);else setAthleteId('');
+   setAthleteEdit(null);setAthleteRefresh(v=>v+1);setMessage('Atleta salvato.');onChanged();
+  }catch{Alert.alert('Connessione non riuscita','Controlla l’anagrafica prima di riprovare.');}
+  finally{setAthleteBusy(false);}
+ }
  async function createInvite(){
   if(inviting||invite||!selectedOrg)return;
   const address=inviteEmail.trim().toLowerCase();
@@ -52,7 +81,7 @@ export default function AdminGroups({userId,onBack,onChanged}:{userId:string;onB
  }
  async function shareInvite(){
   if(!invite)return;
-  try{await Share.share({message:'KAIROS CLOUD – invito personale per '+invite.email+'\\nSe non hai un account, apri REGISTRATI CON INVITO in KAIROS CLOUD, usa questa email e il codice seguente, poi conferma l’email. Accedi e apri ACCETTA INVITO per inserire lo stesso codice. Non inoltrare il codice.\\n'+invite.token+'\\nScadenza: '+new Date(invite.expires).toLocaleString()});}
+  try{await Share.share({message:'KAIROS CLOUD – invito personale per '+invite.email+'\\nAccedi con Google usando questa email oppure registrati con il codice seguente e conferma l’email. Dopo l’accesso apri ACCETTA INVITO e inserisci il codice. Non inoltrare il codice.\\n'+invite.token+'\\nScadenza: '+new Date(invite.expires).toLocaleString()});}
   catch{setError('Condivisione non riuscita.');}
  }
  async function revokeInvite(){
@@ -135,7 +164,7 @@ export default function AdminGroups({userId,onBack,onChanged}:{userId:string;onB
   <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
    {!orgs.length&&!loading?<Text style={styles.warning}>Il tuo account non ha ancora un ruolo proprietario o amministratore.</Text>:null}
    {orgs.length>0?<><Text style={styles.label}>SCI CLUB</Text>
-    {orgs.map(o=><Pressable key={o.organization_id} onPress={()=>{setSelectedOrg(o.organization_id);setError('');setMessage('');}} style={[styles.choice,selectedOrg===o.organization_id&&styles.selected]}>
+    {orgs.map(o=><Pressable key={o.organization_id} disabled={athleteBusy||inviting} onPress={()=>{setSelectedOrg(o.organization_id);setError('');setMessage('');}} style={[styles.choice,selectedOrg===o.organization_id&&styles.selected]}>
       <Text style={styles.choiceText}>{o.kairos_organizations?.name||'Sci club'} {selectedOrg===o.organization_id?'✓':''}</Text>
       <Text style={styles.muted}>{o.role==='owner'?'Proprietario':'Amministratore'}</Text>
     </Pressable>)}
@@ -161,6 +190,26 @@ export default function AdminGroups({userId,onBack,onChanged}:{userId:string;onB
       {!members.length&&!loading?<Text style={styles.muted}>Nessun utente ancora autorizzato.</Text>:null}
     </View>:null}
     <View style={styles.panel}>
+      <Text style={styles.subTitle}>Gestione atleti</Text>
+      <Text style={styles.muted}>Anagrafica dello sci club · {athletes.filter(a=>a.active).length}/100 atleti attivi.</Text>
+      <Action text="＋ NUOVO ATLETA" disabled={!athleteReady||athleteBusy} onPress={()=>openAthlete()}/>
+      {athleteEdit!==null?<View>
+       <Text style={styles.label}>{athleteEdit==='new'?'NUOVO ATLETA':'MODIFICA ATLETA'}</Text>
+       <TextInput style={styles.input} placeholder="Nome e cognome" placeholderTextColor="#819baa" value={athleteName} onChangeText={setAthleteName} maxLength={140} editable={!athleteBusy}/>
+       <TextInput style={styles.input} placeholder="Categoria (es. U14)" placeholderTextColor="#819baa" value={athleteCategory} onChangeText={setAthleteCategory} maxLength={80} editable={!athleteBusy}/>
+       <Text style={styles.label}>GRUPPI DI ALLENAMENTO</Text>
+       {groups.map(g=><Pressable key={g.id} disabled={athleteBusy} style={[styles.choice,chosenGroups.includes(g.id)&&styles.selected]} onPress={()=>setChosenGroups(prev=>prev.includes(g.id)?prev.filter(id=>id!==g.id):[...prev,g.id])}><Text style={styles.choiceText}>{g.name}{chosenGroups.includes(g.id)?' ✓':''}</Text></Pressable>)}
+       <Action text={athleteActive?'STATO: ATTIVO':'STATO: NON ATTIVO'} disabled={athleteBusy} onPress={()=>setAthleteActive(v=>!v)}/>
+       <Text style={styles.muted}>La disattivazione impedisce nuovi inviti; non revoca gli accessi già concessi.</Text>
+       <Action text={athleteBusy?'SALVATAGGIO…':'SALVA ATLETA'} disabled={athleteBusy||!athleteReady||!athleteName.trim()} onPress={()=>void saveAthlete()}/>
+       <Action text="ANNULLA" disabled={athleteBusy} onPress={()=>setAthleteEdit(null)}/>
+      </View>:null}
+      <TextInput style={styles.input} placeholder="Cerca atleta" placeholderTextColor="#819baa" value={athleteSearch} onChangeText={setAthleteSearch}/>
+      {athletes.filter(a=>(a.display_name+' '+a.category).toLowerCase().includes(athleteSearch.trim().toLowerCase())).map(a=><Pressable key={a.id} disabled={athleteBusy} style={styles.choice} onPress={()=>openAthlete(a)}><Text style={styles.choiceText}>{a.display_name}{a.active?'':' · Non attivo'}</Text><Text style={styles.muted}>{a.category||'Senza categoria'} · {groups.filter(g=>athleteGroups.some(x=>x.athlete_id===a.id&&x.group_id===g.id)).map(g=>g.name).join(', ')||'Nessun gruppo'} · Modifica ›</Text></Pressable>)}
+      {!athletes.length&&athleteReady?<Text style={styles.muted}>Nessun atleta. Premi NUOVO ATLETA.</Text>:null}
+      {!athleteReady?<Action text="RICARICA ANAGRAFICA" onPress={()=>setAthleteRefresh(v=>v+1)} disabled={athleteBusy}/>:null}
+    </View>
+    <View style={styles.panel}>
       <Text style={styles.subTitle}>Invita utente</Text>
       <Text style={styles.muted}>Il codice è personale, legato all’email e utilizzabile una sola volta. L’account deve essere attivato e verificato prima di accettare.</Text>
       {!invite?<>
@@ -168,10 +217,10 @@ export default function AdminGroups({userId,onBack,onChanged}:{userId:string;onB
        {([{id:'coach',label:'Allenatore'},{id:'athlete',label:'Atleta'},{id:'guardian',label:'Genitore / tutore'}] as {id:InviteRole;label:string}[]).map(role=><Pressable key={role.id} disabled={inviting} style={[styles.choice,inviteRole===role.id&&styles.selected]} onPress={()=>setInviteRole(role.id)}><Text style={styles.choiceText}>{role.label}{inviteRole===role.id?' ✓':''}</Text></Pressable>)}
        {inviteRole==='coach'?<Text style={styles.muted}>Gruppo selezionato: {selectedGroup?.name||'seleziona un gruppo sopra'}</Text>:<>
         <Text style={styles.label}>ATLETA ASSOCIATO</Text>
-        {athletes.map(a=><Pressable key={a.id} disabled={inviting} style={[styles.choice,athleteId===a.id&&styles.selected]} onPress={()=>setAthleteId(a.id)}><Text style={styles.choiceText}>{a.display_name}{a.category?' · '+a.category:''}</Text></Pressable>)}
-        {!athletes.length?<Text style={styles.muted}>Nessun atleta attivo disponibile.</Text>:null}
+        {athletes.filter(a=>a.active).map(a=><Pressable key={a.id} disabled={inviting} style={[styles.choice,athleteId===a.id&&styles.selected]} onPress={()=>setAthleteId(a.id)}><Text style={styles.choiceText}>{a.display_name}{a.category?' · '+a.category:''}</Text></Pressable>)}
+        {!athletes.some(a=>a.active)?<Text style={styles.muted}>Nessun atleta attivo disponibile. Aggiungilo in Gestione atleti.</Text>:null}
        </>}
-       <Action text={inviting?'CREAZIONE…':'GENERA INVITO'} disabled={inviting||!inviteEmail.trim()||(inviteRole==='coach'?!selectedGroup:!athleteId)} onPress={()=>void createInvite()}/>
+       <Action text={inviting?'CREAZIONE…':'GENERA INVITO'} disabled={inviting||!inviteEmail.trim()||(inviteRole==='coach'?!selectedGroup:(!athleteReady||!athletes.some(a=>a.id===athleteId&&a.active)))} onPress={()=>void createInvite()}/>
       </>:<>
        <Text style={styles.muted}>Invito per {invite.email} · Scadenza {new Date(invite.expires).toLocaleString()}</Text>
        <Action text="CONDIVIDI INVITO" onPress={()=>void shareInvite()} disabled={inviting}/>
