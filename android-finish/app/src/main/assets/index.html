@@ -454,7 +454,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   runs:()=>demo.runs.slice(),
   addStart(bib,timestampMs){
    if(!REAL) return null;
-   const athlete=demo.roster.find(a=>a.bib===Number(bib));
+   const matches=demo.roster.filter(a=>Number(a.bib)===Number(bib));
+   const athlete=matches.length===1?matches[0]:null;
    if(!athlete||demo.runs.some(r=>r.status==='RUNNING'))return null;
    const run_no=1+demo.runs.filter(r=>r.bib===athlete.bib&&r.status!=='CANCELLED').reduce((m,r)=>Math.max(m,r.run_no),0);
    const run={id:'heltec-'+Date.now()+'-'+athlete.bib,bib:athlete.bib,name:athlete.name,cat:athlete.cat,run_no,status:'RUNNING',start_ms:timestampMs,finish_ms:null,elapsed_ms:null,early_start:false,source:'HELTEC_CANDIDATE'};
@@ -496,7 +497,23 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
      const r=demo.runs.find(r=>r.id===body.run_id);
      if(r){r.status='RUNNING';r.finish_ms=null;r.elapsed_ms=null;}else error='Prova non trovata';
    } else if(path==='/api/roster'){
-     demo.roster=body.roster;demo.min_start_gap_sec=body.countdown_sec;demo.runs=[];
+     const list=body.roster,seen=new Set(),historical=new Map();
+      for(const r of demo.runs){
+        if(!historical.has(Number(r.bib)))historical.set(Number(r.bib),new Set());
+        historical.get(Number(r.bib)).add(String(r.name||'').trim().toLowerCase());
+      }
+      if(!Array.isArray(list))error='Lista atleti non valida';
+      else if(demo.runs.some(r=>r.status==='RUNNING')||(REAL&&window.KAIROS_HELTEC&&(window.KAIROS_HELTEC.state===1||window.KAIROS_HELTEC.ready)))error='Attendi la conclusione della prova prima di modificare la lista';
+      else{
+        for(const a of list){
+          if(!a||!Number.isInteger(a.bib)||a.bib<1||a.bib>99999||typeof a.name!=='string'||!a.name.trim()){error='Pettorale o nome non valido';break;}
+          if(seen.has(a.bib)){error='Pettorale #'+a.bib+' già presente. Ogni pettorale deve essere univoco.';break;}
+          seen.add(a.bib);
+          const names=historical.get(a.bib);
+          if(names&&(!names.has(a.name.trim().toLowerCase())||names.size>1)){error='Pettorale #'+a.bib+' già utilizzato nei risultati di questo allenamento. Usa un altro numero o un nuovo allenamento.';break;}
+        }
+        if(!error){demo.roster=list;demo.min_start_gap_sec=body.countdown_sec;}
+      }
    } else if(path==='/api/start_gap'){demo.min_start_gap_sec=body.seconds;
    } else if(path==='/api/mode'){demo.mode=body.mode;
    } else if(path==='/api/reset_results'){demo.runs=[];
@@ -949,7 +966,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     const entries = lines.map(line => parseCsvLine(line, delimiter));
     if (/pett|bib/i.test(entries[0][0])) entries.shift();
     const roster = entries.map(cols => ({bib: Number(cols[0]), name: cols[1]?.trim() || '', cat: cols[2]?.trim() || ''}));
-    if (roster.some(a => !Number.isInteger(a.bib) || a.bib < 1 || !a.name)) throw Error('CSV non valido: controlla pettorali e nomi');
+    if (roster.some(a => !Number.isInteger(a.bib) || a.bib < 1 || a.bib > 99999 || !a.name)) throw Error('CSV non valido: controlla pettorali e nomi');
+    const seen=new Set();
+    for(const a of roster){if(seen.has(a.bib))throw Error('CSV non importato: pettorale #'+a.bib+' duplicato');seen.add(a.bib);}
     return roster;
   }
 
@@ -1060,6 +1079,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
       if (rawBib === null) return;
       const bib = Number(rawBib);
       if (!Number.isInteger(bib) || bib < 1 || bib > 99999) {toast('Numero pettorale non valido.', true); return;}
+      if(state.roster.some(a=>Number(a.bib)===bib)){toast(`Pettorale #${bib} già presente. Scegli un altro numero.`,true);return;}
+      if(state.runs.some(r=>Number(r.bib)===bib)){toast(`Pettorale #${bib} già utilizzato in questo allenamento. Scegli un altro numero.`,true);return;}
       const name = prompt('Nome e cognome:');
       if (name === null) return;
       const cat = prompt('Categoria (es. U14-M):') ?? '';
@@ -1084,7 +1105,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
       try {
         const roster = csvToRoster(await file.text());
         if (!roster.length) throw Error('Nessun atleta trovato');
-        if (!confirm(`Importare ${roster.length} atleti? La lista e i risultati dimostrativi verranno sostituiti.`)) return;
+        if (!confirm(`Importare ${roster.length} atleti? La lista verrà sostituita. I risultati già registrati resteranno salvati.`)) return;
         const countdown_sec = selectedCountdown();
         if (countdown_sec === null) return;
         await command('/api/roster', {roster, countdown_sec}, `Importati ${roster.length} atleti · countdown ${countdown_sec} s`);
