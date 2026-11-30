@@ -19,7 +19,7 @@ button.green{background:#12e779;border-color:#fff;color:#000}button:disabled,but
 <header><h1>KAIROS START</h1><span class="status" id="connection" role="status">SCOLLEGATO</span></header>
 <main>
 <section><h2>PROSSIMO PETTORALE</h2>
-<input id="bib" type="number" inputmode="numeric" min="1" max="99999" placeholder="000" aria-label="Pettorale">
+<input id="bib" type="number" inputmode="numeric" min="1" max="99999" placeholder="" aria-label="Pettorale">
 <button id="search" disabled>CERCA ATLETA</button>
 <div class="athlete"><div class="label">NOME ATLETA</div><div id="name" class="name" aria-live="polite">—</div><div id="athleteStatus" class="athlete-status">ATTESA PETTORALE</div></div>
 <button id="confirm" class="green" disabled>CONFERMA ATLETA</button>
@@ -44,6 +44,10 @@ window.KAIROS_ONDATA=function(raw){
  if(!d||typeof d.ready!=='boolean'){window.KAIROS_ONERROR('Formato errato');return;}
  lastPoll=Date.now();connected=true;link=d.link_ok===true;
  $('connection').className=link?'status ok':'status';$('connection').textContent=link?'COLLEGATO':'ATTESA FINISH';
+ // Reset only on an explicit physical START acknowledgement for this bib/nonce.
+ if(bib>0&&nonce>0&&((Number(d.used_bib)===bib&&Number(d.used_nonce)===nonce)||(d.stage==='sent'&&confirmed&&Number(d.confirmed_bib)===bib&&Number(d.confirmed_nonce)===nonce))){
+  $('bib').value='';clearAthlete('PARTENZA REGISTRATA · INSERISCI NUOVO PETTORALE');
+ }
  freshLookup=false;
  if(!link){confirmPending=false;$('athleteStatus').textContent=found?'NOME MEMORIZZATO · DA VERIFICARE':'ATTESA FINISH';}
  else if(bib>0&&d.lookup&&Number(d.lookup.nonce)===nonce&&Number(d.lookup.bib)===bib){
@@ -59,20 +63,23 @@ window.KAIROS_ONDATA=function(raw){
   else if(confirmed){confirmed=false;$('athleteStatus').textContent='ATLETA TROVATO';}
  }
  if(link&&found&&!freshLookup){$('athleteStatus').textContent='NOME MEMORIZZATO · CERCA DI NUOVO';}
- const states={recall:'RICHIAMO ATLETA',idle:'ATTESA',locked:'ATLETA IN PISTA',ready:'ATTESA VIA LIBERA',countdown:'PREPARARSI',go:'PARTENZA AUTORIZZATA',sent:'PARTENZA TRASMESSA'};
- const go=d.ready===true&&link&&d.stage==='go';
- const countdown=d.ready===true&&link&&d.stage==='countdown';
- const recall=d.ready===true&&link&&d.stage==='recall';
+ const remaining=Number.isInteger(d.remaining_sec)&&d.remaining_sec>=0&&d.remaining_sec<=300?d.remaining_sec:null;
+ const stage=d.stage==='green'?(remaining===null?'unknown':remaining>0?'countdown':'go'):d.stage==='waiting'?'ready':d.stage;
+ const states={recall:'RICHIAMO ATLETA',idle:'ATTESA',locked:'PARTENZA BLOCCATA / ATTESA',ready:'ATTESA VIA LIBERA',countdown:'PREPARARSI',go:'PARTENZA AUTORIZZATA',sent:'PARTENZA TRASMESSA'};
+ const sameConfirmed=bib>0&&nonce>0&&Number(d.confirmed_bib)===bib&&Number(d.confirmed_nonce)===nonce;
+ const go=d.ready===true&&link&&sameConfirmed&&stage==='go'&&remaining===0;
+ const countdown=d.ready===true&&link&&sameConfirmed&&stage==='countdown'&&remaining!==null&&remaining>0;
+ const recall=d.ready===true&&link&&sameConfirmed&&stage==='recall';
  $('signal').className=go?'signal go':(countdown||recall)?'signal wait':'signal';
  $('signal').textContent=go?'VIA':(countdown||recall)?'ATTENDI':'STOP';
- $('state').textContent=!link?'ATTESA FINISH':!d.ready?'NON PRONTO':(states[d.stage]||'ATTESA FINISH');
+ $('state').textContent=!link?'ATTESA FINISH':!d.ready?'NON PRONTO':(states[stage]||'ATTESA FINISH');
  const duration=Number.isInteger(d.countdown_sec)&&d.countdown_sec>0&&d.countdown_sec<=300?d.countdown_sec:15;
  let display='--';
  if(d.ready===true&&link){
   if(go)display='VIA';
   else if(countdown)display=Number.isInteger(d.remaining_sec)&&d.remaining_sec>=0&&d.remaining_sec<=300?String(d.remaining_sec):'--';
-  else if(d.stage==='locked'||d.stage==='sent')display='STOP';
-  else if(recall||d.stage==='idle'||d.stage==='ready')display=String(duration);
+  else if(stage==='locked'||stage==='sent')display='STOP';
+  else if(recall||stage==='idle'||stage==='ready')display=String(duration);
  }
  $('countdown').className=display==='VIA'||display==='STOP'?'count word':'count';
  $('countdown').textContent=display;
@@ -89,7 +96,7 @@ $('confirm').onclick=function(){
  if(!connected||!link||!found||!freshLookup||confirmed||confirmPending)return;
  confirmPending=true;confirmAt=Date.now();controls();$('athleteStatus').textContent='CONFERMA IN CORSO';request('confirm',bib,nonce);
 };
-setInterval(()=>request('status'),1200);
+setInterval(()=>request('status'),300);
 setInterval(()=>{if(connected&&Date.now()-lastPoll>4000)window.KAIROS_ONERROR('Risposta scaduta');if(confirmPending&&Date.now()-confirmAt>6000){confirmPending=false;$('athleteStatus').textContent='CONFERMA NON RICEVUTA';controls();}},500);
 request('status');
 })();
