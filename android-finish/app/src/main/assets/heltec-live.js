@@ -7,16 +7,16 @@
   connected:false,state:null,pendingUs:null,ready:false,recorded:false,
   activeRunId:null,seenStart:false,startAtMs:null,lastSeenAt:0,lastError:'',bib:null
  };
- let screen,liveUs=0,anchorMs=0,lastShownUs=0;
+ let screen,liveUs=0,visualStartMs=null;
  let lastNativeState=null,select,view,sub,controlBusy=false,permitView,confirmed=null,confirmedKey=null,consumedKey=null,manualBib=null;
  let lookupBib=null,lookupKey=null,lookupAt=0,lookupStatus='',lastTransition='',shortArrival=false;
  let permit=null,permitAt=0,permitMessage='Consenso da verificare',queuedPermit=null,saving=false;
- const runningUs=()=>H.connected&&H.state===1?Math.max(lastShownUs,liveUs+Math.max(0,performance.now()-anchorMs)*1000):H.state===1?lastShownUs:liveUs;
+ // The visual clock is independent of every subsequent Wi-Fi sample. Only a hardware state transition ends it.
+ const runningUs=()=>H.state===1&&visualStartMs!==null?Math.max(0,performance.now()-visualStartMs)*1000:liveUs;
  function showTimer(){
   if(!screen)return;
   const time=screen.querySelector('#kd-time');
   const shown=runningUs();
-  if(H.state===1)lastShownUs=shown;
   time.textContent=(H.state===1||H.state===2)?fmt(shown).padStart(8,'0'):H.state===3?'—':'00:00.00';
   time.style.color=!H.connected?'#a9c2d7':H.state===1?'#54d9fb':H.state===2?'#4cf07b':'#f4f7ff';
  }
@@ -93,8 +93,8 @@
   const put=(id,v)=>{screen.querySelector('#'+id).textContent=v;};
   const bib=(H.state===1||H.state===2||H.state===3)?H.bib:null;
   const matches=M.roster().filter(a=>Number(a.bib)===bib);const a=matches.length===1?matches[0]:null;
-  put('kd-link',H.connected?'FINISH COLLEGATO':'FINISH NON COLLEGATO · tempo non aggiornato');
-  put('kd-label',!H.connected?'COLLEGAMENTO NON DISPONIBILE':H.state===1?'CRONOMETRO IN CORSA':H.state===2?(H.recorded?'ARRIVO REGISTRATO':H.ready?(shortArrival?'ARRIVO ANOMALO · VERIFICA':'ARRIVO RILEVATO · SALVATAGGIO'):'ARRIVO RILEVATO · TEMPO HELTEC'):H.state===3?'ARRIVO NON VALIDO':H.state===0?'IN ATTESA DI START':'IN ATTESA DI DATI');
+  put('kd-link',H.connected?'FINISH COLLEGATO':'FINISH NON COLLEGATO · tempo finale non disponibile');
+  put('kd-label',!H.connected?(H.state===1?'LIVE INDICATIVO · WIFI ASSENTE':'COLLEGAMENTO NON DISPONIBILE'):H.state===1?'CRONOMETRO IN CORSA':H.state===2?(H.recorded?'ARRIVO REGISTRATO':H.ready?(shortArrival?'ARRIVO ANOMALO · VERIFICA':'ARRIVO RILEVATO · SALVATAGGIO'):'ARRIVO RILEVATO · TEMPO HELTEC'):H.state===3?'ARRIVO NON VALIDO':H.state===0?'IN ATTESA DI START':'IN ATTESA DI DATI');
   put('kd-athlete',a?bib+' · '+a.name:bib?'#'+bib+' · pettorale non in lista':'—');
   showTimer();
   const lookupFresh=H.connected&&Date.now()-lookupAt<7000;
@@ -138,16 +138,16 @@
   if(d===null||typeof d!=='object'||typeof d.state!=='number'||typeof d.us!=='number')return;
   const st=d.state,us=d.us;
   if(![0,1,2,3].includes(st)||!Number.isSafeInteger(us)||us<0)return;
-  liveUs=us;anchorMs=performance.now(); H.connected=true;H.lastError='';H.lastSeenAt=Date.now();
+  liveUs=us; H.connected=true;H.lastError='';H.lastSeenAt=Date.now();
   if(st!==lastNativeState){lastTransition='Heltec: '+(['ATTESA','START','ARRIVO','ARRIVO NON VALIDO'][st])+' · '+fmt(us);}
   if(st===1&&lastNativeState!==1)shortArrival=false;
   if(st===1 && lastNativeState!==1){
-   lastShownUs=us;
+   visualStartMs=performance.now();
    // Consume each confirmed lookup only once. After a page reload an already
    // running trial needs explicit bib confirmation rather than guessing.
    H.bib=manualBib||(lastNativeState!==null&&Date.now()-lookupAt<7000&&confirmedKey&&confirmedKey!==consumedKey?confirmed:null);
    if(confirmedKey&&confirmed===H.bib)consumedKey=confirmedKey;
-   manualBib=null;H.startAtMs=Date.now()-Math.floor(us/1000);
+   manualBib=null;H.startAtMs=Date.now();
    H.seenStart=true;H.pendingUs=null;H.ready=false;H.recorded=false;H.activeRunId=null;
   }
   if(st===2 && lastNativeState===1 && H.seenStart && us>0){
@@ -164,8 +164,9 @@
    }
   }
   if(st===3 || st===0){
-   H.pendingUs=null;H.ready=false;H.seenStart=false;lastShownUs=0;
+   H.pendingUs=null;H.ready=false;H.seenStart=false;visualStartMs=null;
   }
+  if(st!==1)visualStartMs=null;
   H.state=st;
   if(st===2 && !H.pendingUs && us>0) H.pendingUs=us;
   if(st===1)bindIfStart();
@@ -173,7 +174,6 @@
   setView();
  };
  window.KAIROS_HELTEC_ONERROR=function(message){
-  if(H.state===1)lastShownUs=runningUs();
   H.connected=false;permit=null;permitMessage='Consenso da verificare';
   H.lastError=String(message||'Wi-Fi non disponibile').slice(0,150);
   setView();
