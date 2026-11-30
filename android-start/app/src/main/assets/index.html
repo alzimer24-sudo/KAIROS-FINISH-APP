@@ -70,18 +70,21 @@ window.KAIROS_ONDATA=function(raw){
  const go=d.ready===true&&link&&sameConfirmed&&stage==='go'&&remaining===0;
  const countdown=d.ready===true&&link&&sameConfirmed&&stage==='countdown'&&remaining!==null&&remaining>0;
  const recall=d.ready===true&&link&&sameConfirmed&&stage==='recall';
- $('signal').className=go?'signal go':(countdown||recall)?'signal wait':'signal';
- $('signal').textContent=go?'VIA':(countdown||recall)?'ATTENDI':'STOP';
- $('state').textContent=!link?'ATTESA FINISH':!d.ready?'NON PRONTO':(states[stage]||'ATTESA FINISH');
- const duration=Number.isInteger(d.countdown_sec)&&d.countdown_sec>0&&d.countdown_sec<=300?d.countdown_sec:15;
+ // The firmware reports green as soon as the gate is armed. During its
+ // countdown show green authorization, reserving VIA for zero seconds.
+ const authorized=go||countdown;
+ $('signal').className=authorized?'signal go':recall?'signal wait':'signal';
+ $('signal').textContent=go?'VIA':countdown?'AUTORIZZATO':recall?'ATTENDI':'STOP';
+ $('state').textContent=!link?'ATTESA FINISH':!d.ready?'NON PRONTO':countdown?'COUNTDOWN IN CORSO':go?'PARTENZA AUTORIZZATA':!sameConfirmed?'ATTESA CONFERMA ATLETA':(stage==='go'||stage==='countdown')?'STATO PARTENZA DA VERIFICARE':(states[stage]||'ATTESA FINISH');
  let display='--';
  if(d.ready===true&&link){
   if(go)display='VIA';
   else if(countdown)display=Number.isInteger(d.remaining_sec)&&d.remaining_sec>=0&&d.remaining_sec<=300?String(d.remaining_sec):'--';
   else if(stage==='locked'||stage==='sent')display='STOP';
-  else if(recall||stage==='idle'||stage==='ready')display=String(duration);
+  else if(recall||stage==='idle'||stage==='ready')display='--';
  }
  $('countdown').className=display==='VIA'||display==='STOP'?'count word':'count';
+ $('countdown').style.color=authorized?'#12e779':'#ffe600';
  $('countdown').textContent=display;
  controls();
 };
