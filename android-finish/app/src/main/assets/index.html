@@ -586,11 +586,11 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
    const area=document.querySelector('.finish-kpis');
    if(area){
     const box=document.createElement('section');box.id='kairos-training-card';box.className='finish-card';
-    box.innerHTML='<div class="finish-card-head"><h2>📁 ALLENAMENTI OFFLINE</h2><span class="small">Archivio sul tablet · pubblicazione Cloud su conferma</span></div>'+
+    box.innerHTML='<div class="finish-card-head"><h2>📁 ALLENAMENTI</h2><span class="small">Archivio sul tablet · pubblicazione Cloud su conferma</span></div>'+
      '<p class="small">Crea un allenamento per ogni giornata o gruppo. Cambiando allenamento, lo storico resta salvato sul dispositivo.</p>'+
-     '<div class="form-row"><select id="training-select" aria-label="Allenamento attivo"></select><button class="blue" id="training-open" type="button">APRI</button></div>'+
-     '<div class="form-row"><input id="training-name" maxlength="120" placeholder="Nome nuovo allenamento" aria-label="Nome allenamento">'+
-     '<input type="date" id="training-date" aria-label="Data allenamento"><label for="training-roster-mode" style="font-weight:850">LISTA ATLETI INIZIALE</label><select id="training-roster-mode" aria-label="Lista atleti iniziale"><option value="empty" selected>LISTA VUOTA · PARTI DA ZERO</option><option value="reuse">RIUTILIZZA LISTA ATTIVA</option></select><p class="small">Con lista vuota puoi inserire atleti, importare CSV o scegliere dal Cloud. La lista e i risultati precedenti restano nell’archivio.</p><button class="primary" id="training-create" type="button">+ CREA ALLENAMENTO</button></div>'+
+     '<div class="form-row"><select id="training-select" aria-label="Allenamento da aprire"></select><button class="blue" id="training-open" type="button">APRI</button></div>'+
+     '<details class="km-new-training"><summary>+ NUOVO ALLENAMENTO</summary><div class="form-row"><input id="training-name" maxlength="120" placeholder="Nome nuovo allenamento" aria-label="Nome allenamento">'+
+     '<input type="date" id="training-date" aria-label="Data allenamento"><label for="training-roster-mode" style="font-weight:850">LISTA ATLETI INIZIALE</label><select id="training-roster-mode" aria-label="Lista atleti iniziale"><option value="empty" selected>LISTA VUOTA · PARTI DA ZERO</option><option value="reuse">RIUTILIZZA LISTA ATTIVA</option></select><p class="small">Con lista vuota puoi inserire atleti, importare CSV o scegliere dal Cloud. La lista e i risultati precedenti restano nell’archivio.</p><button class="primary" id="training-create" type="button">+ CREA ALLENAMENTO</button></div></details>'+
      '<p id="training-active" class="small" role="status"></p><button id="training-export" type="button" class="dark">ESPORTA ARCHIVIO ALLENAMENTI CSV</button>'+
      '<p class="small">I risultati non vengono eliminati alla creazione di un nuovo allenamento. Conserva una copia CSV di sicurezza.</p>'+
      '<div class="setup-countdown"><h3>KAIROS CLOUD</h3><p class="small">Preparazione locale del pacchetto per l’allenamento selezionato. Identificativi stabili e tempi Heltec originali in microsecondi. Nessun invio o pubblicazione automatica.</p><button id="training-cloud-packet" class="blue" type="button">PREPARA PACCHETTO CLOUD</button><p class="small">Conserva il file in modo sicuro.</p><div id="kairos-cloud-panel"></div></div>';
@@ -605,7 +605,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
      }
      select.value=window.KAIROS_TRAININGS.current();
      const t=window.KAIROS_TRAININGS.list().find(t=>t.active);
-     box.querySelector('#training-active').textContent=t?'Allenamento attivo: '+t.name+' · '+t.date:'Nessun allenamento';
+     box.querySelector('#training-active').textContent=t?'Allenamento ATTIVO (presenti sotto): '+t.name+' · '+t.date:'Nessun allenamento';
     }
     function reopenTraining(){refreshTraining();try{sessionStorage.setItem('kairos.finish.reopen','training');}catch(_){}location.reload();}
     box.querySelector('#training-open').onclick=()=>{if(window.KAIROS_TRAININGS.select(select.value))reopenTraining();};
