@@ -134,6 +134,7 @@
   const matches=M.roster().filter(a=>Number(a.bib)===bib);const a=matches.length===1?matches[0]:null;
   put('kd-link',H.connected?'● FINISH COLLEGATO':'● FINISH NON COLLEGATO');screen.querySelector('#kd-link').dataset.connected=String(H.connected);screen.querySelector('#kd-current').dataset.mode=!H.connected?'offline':H.state===1?'live':H.state===2?'arrived':H.state===3?'invalid':'idle';
   put('kd-label',!H.connected?(H.state===1?'LIVE INDICATIVO · WIFI ASSENTE':'COLLEGAMENTO NON DISPONIBILE'):H.state===1?'CRONOMETRO IN CORSA':H.state===2?(H.recorded?'ARRIVO REGISTRATO':H.ready?(shortArrival?'ARRIVO ANOMALO · VERIFICA':'ARRIVO RILEVATO · SALVATAGGIO'):'ARRIVO RILEVATO · TEMPO HELTEC'):H.state===3?'ARRIVO NON VALIDO':H.state===0?'IN ATTESA DI START':'IN ATTESA DI DATI');
+  put('kd-current-title',H.state===2?'ARRIVO':H.state===3?'ARRIVO NON VALIDO':'ATLETA IN PISTA');
   put('kd-athlete',a?bib+' · '+a.name:bib?'#'+bib+' · pettorale non in lista':'—');
   showTimer();
   const lookupFresh=H.connected&&Date.now()-lookupAt<7000;
@@ -145,12 +146,15 @@
   put('kd-diagnostic',lastTransition+(shortArrival?' · ARRIVO MOLTO BREVE: controlla sensore FINISH e dato Heltec':'')+(H.lastError?' · '+H.lastError:''));
   const runs=M.runs().filter(r=>r.status==='FINISHED'&&(r.elapsed_us>0||r.elapsed_ms>0));
   const last=runs[runs.length-1];
-  put('kd-last',last?last.bib+' · '+last.name:'—');put('kd-last-time',last?fmt(last.elapsed_us||last.elapsed_ms*1000):'—');
-  const rank=screen.querySelector('#kd-rank');rank.replaceChildren();
+  put('kd-last',last?last.bib+' · '+last.name:'—');put('kd-last-time',last?fmt(last.elapsed_us||last.elapsed_ms*1000).replace(/^0:/,''):'—');
+  const rank=screen.querySelector('#kd-rank');
   const round=last?last.run_no:1;put('kd-rank-title','CLASSIFICA · MANCHE '+round);
   const sorted=runs.filter(r=>r.run_no===round).sort((a,b)=>(a.elapsed_us||a.elapsed_ms*1000)-(b.elapsed_us||b.elapsed_ms*1000));
+  const sig=JSON.stringify(sorted.map(r=>[r.id,r.bib,r.name,r.elapsed_us,r.elapsed_ms]));
+  if(rank.dataset.sig!==sig){rank.dataset.sig=sig;rank.replaceChildren();
   if(!sorted.length){const empty=document.createElement('p');empty.textContent='In attesa di risultati';rank.appendChild(empty);}
-  sorted.forEach((r,i)=>{const line=document.createElement('div');line.className='kd-rank-row';const name=document.createElement('span');name.textContent=(i+1)+'. '+r.bib+' · '+r.name;const time=document.createElement('strong');time.textContent=fmt(r.elapsed_us||r.elapsed_ms*1000);line.append(name,time);rank.appendChild(line);});
+  sorted.forEach((r,i)=>{const line=document.createElement('div');line.className='kd-rank-row';const pos=document.createElement('span');pos.className='kd-pos';pos.textContent=i+1;const name=document.createElement('div');name.className='kd-person';name.textContent=r.name;const bib=document.createElement('small');bib.textContent='Pettorale '+r.bib;name.appendChild(bib);const time=document.createElement('strong');time.textContent=fmt(r.elapsed_us||r.elapsed_ms*1000).replace(/^0:/,'');line.append(pos,name,time);rank.appendChild(line);});}
+
   refreshPermit();
  }
  function athleteOptions(){
@@ -313,12 +317,12 @@ html[data-finish-theme=sun] body.finish-v10 .finish-nav a.current{background:#06
 html[data-finish-theme=sun] body.finish-v10 .finish-connection>span{background:white;color:#111;border-color:#333}html[data-finish-theme=sun] body.finish-v10 .finish-connection b{color:#006b29}html[data-finish-theme=sun] body.finish-v10 .finish-connection b.down{color:#a70018}
 `;
   document.head.appendChild(raceStyle);
-  screen.innerHTML=`<div class="kd-header"><img class="kd-logo" src="./kairos-icon-512.png" alt=""><div class="kd-brand"><small>CRONOMETRAGGIO SCI</small><strong>KAIROS <em>FINISH</em></strong><p id="kd-link" role="status">COLLEGAMENTO IN CORSO</p></div><button id="kd-gear" class="kd-gear" type="button" aria-label="Impostazioni" aria-expanded="false">⚙</button></div>
-  <div id="kd-settings" hidden><div class="kd-settings-inner"><strong>IMPOSTAZIONI FINISH</strong><div class="kd-actions"><button id="kd-race-theme" type="button" aria-pressed="true">RACE SCURO</button><button id="kd-sun-theme" type="button" aria-pressed="false">☀ ALTA VISIBILITÀ</button></div><button id="kd-countdown" type="button">COUNTDOWN START · —</button><p id="kd-diagnostic"></p><button id="kd-settings-close" type="button">TORNA A FINISH</button></div></div>
-  <div class="kd-scroll"><div class="kd-wrap"><button id="kd-manage" class="kd-full" type="button">PASSA A KAIROS APP ›</button><div class="kd-card kd-current" id="kd-current" data-mode="idle"><div class="kd-label">ATLETA IN PISTA / ARRIVO</div><h2 id="kd-athlete">—</h2><div id="kd-time" data-mode="idle">00:00.00</div><div id="kd-label" role="status">IN ATTESA DI DATI</div></div>
+  screen.innerHTML=`<div class="kd-header"><img class="kd-logo" src="./kairos-icon.svg" alt=""><div class="kd-brand"><small>CRONOMETRAGGIO SCI</small><strong>KAIROS <em>FINISH</em></strong><p id="kd-link" role="status">COLLEGAMENTO IN CORSO</p></div><button id="kd-gear" class="kd-gear" type="button" aria-label="Impostazioni" aria-expanded="false">⚙</button></div>
+  <div id="kd-settings" hidden><div class="kd-settings-inner"><strong>IMPOSTAZIONI FINISH</strong><div class="kd-actions"><button id="kd-race-theme" type="button" aria-pressed="true">RACE SCURO</button><button id="kd-sun-theme" type="button" aria-pressed="false">☀ ALTA VISIBILITÀ</button></div><div class="kd-card"><div class="kd-label" id="kd-countdown">COUNTDOWN START · —</div><input id="kd-seconds" type="number" inputmode="numeric" min="6" max="300" step="1" aria-label="Secondi countdown"><button id="kd-save-seconds" type="button">SALVA SECONDI</button><p id="kd-seconds-status" class="kd-label" role="status"></p></div><p id="kd-diagnostic"></p><button id="kd-settings-close" type="button">TORNA A FINISH</button></div></div>
+  <div class="kd-scroll"><div class="kd-wrap"><button id="kd-manage" class="kd-full" type="button">PASSA A KAIROS APP ›</button><div class="kd-card kd-current" id="kd-current" data-mode="idle"><div class="kd-label" id="kd-current-title">ATLETA IN PISTA</div><h2 id="kd-athlete">—</h2><div id="kd-time" data-mode="idle">00:00.00</div><div id="kd-label" role="status">IN ATTESA DI DATI</div></div>
   <div class="kd-card" id="kd-next-card" data-mode="idle"><div class="kd-label">PROSSIMO A PARTIRE</div><h2 id="kd-next">—</h2><div id="kd-next-status"></div></div>
   <div class="kd-card kd-last"><div class="kd-label">ULTIMO ARRIVO REGISTRATO</div><h2 id="kd-last">—</h2><div id="kd-last-time">—</div></div>
-  <div class="kd-card kd-full"><div class="kd-label" id="kd-rank-title">CLASSIFICA · MANCHE 1</div><div id="kd-rank"></div></div></div></div>
+  <div class="kd-card kd-full"><div class="kd-rank-heading">🏆 <span id="kd-rank-title">CLASSIFICA · MANCHE 1</span></div><div id="kd-rank"></div></div></div></div>
   <div id="kd-consent" class="kd-consent" data-mode="unknown"><div class="kd-consent-inner"><p id="kd-permit" role="status">Consenso da verificare</p><div class="kd-actions"><button id="kd-stop" type="button">STOP</button><button id="kd-go" type="button">CONSENSO</button></div></div></div>`;
   let raceTheme='race';try{if(localStorage.getItem('kairos.finish.theme')==='sun')raceTheme='sun';}catch(_){}
   function setRaceTheme(theme){raceTheme=theme==='sun'?'sun':'race';screen.dataset.theme=raceTheme;document.documentElement.dataset.finishTheme=raceTheme;screen.querySelector('#kd-race-theme').setAttribute('aria-pressed',String(raceTheme==='race'));screen.querySelector('#kd-sun-theme').setAttribute('aria-pressed',String(raceTheme==='sun'));try{localStorage.setItem('kairos.finish.theme',raceTheme);}catch(_){}}
@@ -331,8 +335,11 @@ html[data-finish-theme=sun] body.finish-v10 .finish-connection>span{background:w
   screen.querySelector('#kd-settings-close').onclick=()=>showRaceSettings(false);
   document.body.appendChild(screen);
   screen.querySelector('#kd-manage').onclick=()=>{showRaceSettings(false);screen.hidden=true;};
-  screen.querySelector('#kd-countdown').onclick=()=>{showRaceSettings(false);screen.hidden=true;const input=document.getElementById('gap-input');if(input){const details=input.closest('details');if(details)details.open=true;input.scrollIntoView({block:'center'});}};
-  const back=document.createElement('button');back.textContent='PASSA A KAIROS FINISH';back.style.cssText='position:fixed;bottom:8px;right:8px;z-index:99998;padding:14px;background:#12558b;color:#fff;border:1px solid #36d4ff;border-radius:10px;font-weight:900;min-height:48px';back.onclick=()=>{showRaceSettings(false);screen.hidden=false;renderDisplay();};document.body.appendChild(back);
+  const seconds=screen.querySelector('#kd-seconds'),saveSeconds=screen.querySelector('#kd-save-seconds');let dirty=false;
+  seconds.addEventListener('input',()=>{dirty=true;});
+  const syncSeconds=()=>{if(!dirty&&document.activeElement!==seconds)seconds.value=H.connected&&trainingConfig&&Date.now()-configAt<7000?trainingConfig.seconds:'';saveSeconds.disabled=!H.canSetCountdown();screen.querySelector('#kd-seconds-status').textContent=H.countdownStatus();};
+  saveSeconds.onclick=async()=>{try{await H.setCountdown(Number(seconds.value));dirty=false;syncSeconds();}catch(e){alert(e.message);syncSeconds();}};setInterval(syncSeconds,500);syncSeconds();
+  const back=document.createElement('button');back.id='kd-legacy-back';back.textContent='PASSA A KAIROS FINISH';back.style.cssText='position:fixed;bottom:8px;right:8px;z-index:99998;padding:14px;background:#12558b;color:#fff;border:1px solid #36d4ff;border-radius:10px;font-weight:900;min-height:48px';back.onclick=()=>{showRaceSettings(false);screen.hidden=false;renderDisplay();};document.body.appendChild(back);
   for(const [id,v] of [['kd-stop',0],['kd-go',1]])screen.querySelector('#'+id).onclick=()=>setPermit(v);
   setInterval(showTimer,30);
   setInterval(renderDisplay,500);

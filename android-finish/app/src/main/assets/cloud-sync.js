@@ -98,7 +98,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     render();return;
    }
    if(r.status!==200){render();status(r.message||'Errore Cloud');return;}
-   if(r.action==='login'){authenticated=true;status('Accesso riuscito. Caricamento gruppi…');send('groups');return;}
+   if(r.action==='login'){authenticated=true;status('Accesso riuscito. Caricamento gruppi…');render();setTimeout(()=>send('groups'),100);return;}
    if(r.action==='groups'){$('group').replaceChildren(option('','Seleziona gruppo Cloud'));for(const g of r.data)$('group').appendChild(option(g.id,g.name+' · '+g.organization_id.slice(-6)));status(r.data.length?'Seleziona il gruppo e carica gli atleti.':'Nessun gruppo accessibile.');}
    if(r.action==='athletes'){athletes=r.data;showMapping();status(athletes.length?'Verifica tutte le associazioni prima di pubblicare.':'Nessun atleta associato al gruppo.');}
    if(r.action==='logout'){authenticated=false;clearMapping();status('Disconnesso dal Cloud.');}
