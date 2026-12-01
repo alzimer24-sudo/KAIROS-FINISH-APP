@@ -2,6 +2,12 @@ package it.kairos.start;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.media.AudioTrack;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioManager;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.JavascriptInterface;
@@ -21,11 +27,15 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
  private WebView web;
+ private final Handler audioHandler = new Handler(Looper.getMainLooper());
+ private AudioTrack activeTone;
+ private boolean audioForeground = false;
  private final ExecutorService io = Executors.newSingleThreadExecutor();
  private volatile boolean statusPending = false;
 
  @Override public void onCreate(Bundle state) {
   super.onCreate(state);
+  setVolumeControlStream(AudioManager.STREAM_MUSIC);
   getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
   web = new WebView(this);
   web.getSettings().setJavaScriptEnabled(true);
@@ -51,7 +61,44 @@ public class MainActivity extends Activity {
   });
  }
 
+ private void releaseTone() {
+  AudioTrack tone = activeTone;
+  activeTone = null;
+  if(tone != null) {
+   try { tone.stop(); } catch(Exception ignored) {}
+   try { tone.release(); } catch(Exception ignored) {}
+  }
+ }
+ private void playTone(int hz, int ms) {
+  if(!audioForeground || hz < 300 || hz > 3000 || ms < 50 || ms > 950) return;
+  releaseTone();
+  final int rate = 44100;
+  int count = rate * ms / 1000;
+  short[] samples = new short[count];
+  int ramp = rate / 200;
+  for(int i=0;i<count;i++) {
+   double fade = Math.min(1.0, Math.min(i, count-1-i)/(double)ramp);
+   samples[i] = (short)(24500 * fade * Math.sin(2.0*Math.PI*hz*i/rate));
+  }
+  try {
+   activeTone = new AudioTrack.Builder()
+     .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+     .setAudioFormat(new AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+     .setBufferSizeInBytes(count*2).setTransferMode(AudioTrack.MODE_STATIC).build();
+   final AudioTrack tone = activeTone;
+   if(tone.getState()!=AudioTrack.STATE_INITIALIZED || tone.write(samples,0,count)!=count) throw new IllegalStateException("Audio non inizializzato");
+   tone.play();
+   audioHandler.postDelayed(() -> { if(activeTone==tone) releaseTone(); }, ms+350);
+  } catch(Exception e) {
+   releaseTone();
+   js("KAIROS_AUDIO_ERROR","Audio non disponibile");
+  }
+ }
+ @Override protected void onResume() { super.onResume(); audioForeground = true; }
+ @Override protected void onPause() { audioForeground = false; releaseTone(); super.onPause(); }
  public class StartBridge {
+  @JavascriptInterface public void playSound(int hz, int ms) { runOnUiThread(() -> playTone(hz,ms)); }
+  @JavascriptInterface public void stopSound() { runOnUiThread(() -> releaseTone()); }
   @JavascriptInterface public void request(String action, String bib, String nonce) {
    if(!action.equals("status") && !action.equals("lookup") && !action.equals("confirm")) return;
    if(action.equals("status")) {
@@ -107,6 +154,9 @@ public class MainActivity extends Activity {
  }
 
  @Override protected void onDestroy() {
+  audioForeground = false;
+  audioHandler.removeCallbacksAndMessages(null);
+  releaseTone();
   io.shutdownNow();
   if(web != null) { web.destroy(); web = null; }
   super.onDestroy();
