@@ -1,39 +1,32 @@
 <!doctype html><html lang="it"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#050505"><title>KAIROS START</title>
+<meta name="theme-color" content="#06101c"><title>KAIROS START</title>
 <style>
-*{box-sizing:border-box}html{font-family:system-ui,Roboto,Arial,sans-serif;background:#050505;color:#fff}body{margin:0}
-header{padding:9px 12px;border-bottom:3px solid #ffe600;display:flex;align-items:center;justify-content:space-between;gap:8px}h1{margin:0;font-size:21px}
-main{padding:8px;max-width:700px;margin:auto}section{background:#101010;border:2px solid #fff;border-radius:14px;padding:10px;margin:8px 0}
-h2{font-size:15px;color:#ffe600;margin:0 0 7px}button,input{width:100%;min-height:50px;border-radius:10px;font:inherit;touch-action:manipulation}
-input{border:2px solid #fff;background:#000;color:#fff;font-size:36px;font-weight:900;text-align:center}
-button{margin-top:7px;background:#ffe600;color:#000;border:2px solid #ffe600;font-size:18px;font-weight:900}
-button.green{background:#12e779;border-color:#fff;color:#000}button:disabled,button.green:disabled{background:#444;border-color:#777;color:#fff}
-.athlete{margin-top:8px;border:2px solid #ffe600;border-radius:10px;padding:8px;background:#000;text-align:center}
-.label{font-size:13px;color:#ffe600;font-weight:900}.name{font-size:clamp(24px,7vw,40px);font-weight:950;overflow-wrap:anywhere;min-height:32px}.athlete-status{font-size:13px;color:#ffe600;font-weight:800}
-.status{font-size:12px;font-weight:800;color:#ffdb56;text-align:right}.status.ok{color:#7df6ad}
-.signal{border:2px solid #fff;border-radius:10px;padding:10px;text-align:center;background:#a51b25;color:#fff;font-size:clamp(32px,9vw,54px);font-weight:1000;line-height:1.1}
-.signal.go{background:#12e779;color:#000}.signal.wait{background:#705000;color:#fff}
-.state{text-align:center;font-size:15px;font-weight:850;margin-top:5px}.count{font-size:clamp(90px,30vw,190px);font-weight:1000;color:#ffe600;text-align:center;line-height:1.05;font-variant-numeric:tabular-nums}.count{min-height:1.05em}.count.word{font-size:clamp(54px,17vw,100px)}.count-label{text-align:center;font-size:14px;color:#ffe600;font-weight:900;margin-top:8px}
-details.sound summary{font-weight:850;color:#ffe600;cursor:pointer;padding:7px 0}.sound p{font-size:13px;color:#ddd}.sound-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 12px}.sound-row label{font-size:12px;color:#ddd}.sound-row input{font-size:20px;min-height:44px;margin-top:3px}.sound .test{font-size:15px;min-height:42px}.sound-check{display:flex;align-items:center;gap:9px;font-weight:800}.sound-check input{width:24px;min-height:24px;height:24px;accent-color:#ffe600}.sound h3{margin:10px 0 4px;font-size:15px}
+*{box-sizing:border-box}[hidden]{display:none!important}html{font-family:system-ui,Roboto,Arial,sans-serif;background:#06101c;color:#f5f9ff}body{margin:0;min-height:100vh;background:linear-gradient(145deg,#102739 0%,#06101c 35%,#030a13 100%);background-attachment:fixed}
+header{max-width:760px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 12px 9px;border-bottom:2px solid #23c8f4}.brand{min-width:0;flex:1}.brand small{display:block;color:#a8bed0;font-size:10px;font-weight:800;letter-spacing:1.5px}h1{font-size:clamp(22px,6vw,36px);font-weight:950;font-style:italic;letter-spacing:-.7px;line-height:1;margin:4px 0}h1 span{color:#23c8f4}.tools{display:flex;gap:8px}.tool{display:grid;place-items:center;width:48px;height:48px;min-height:48px;border-radius:12px;background:#10273d;border:1px solid #4d7899;color:#fff;padding:0;flex:none}.tool svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.tool[aria-pressed=true]{color:#39dcff;border-color:#39dcff}.status{font-size:11px;font-weight:850;letter-spacing:.6px;color:#ffbf47}.status.ok{color:#65ed9b}
+main{max-width:760px;margin:auto;padding:12px;display:grid;gap:12px}section{margin:0;min-width:0}button,input{font:inherit;touch-action:manipulation;min-width:0}button{cursor:pointer}button:disabled{cursor:default;opacity:.5}button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.lookup{border:2px solid #25c9ff;border-radius:17px;padding:12px;background:linear-gradient(130deg,#142c40,#0a192b);box-shadow:0 0 16px #00aaff20}h2{font-style:italic;font-weight:900;letter-spacing:.5px;font-size:15px;margin:0 0 9px;color:#d9ecfa}.searchrow{display:grid;grid-template-columns:1fr minmax(74px,24%);gap:10px}.searchrow input{height:clamp(78px,17vw,124px);border:0;border-radius:11px;background:#e8f2ff;color:#06101c;text-align:center;width:100%;font-size:clamp(45px,12vw,80px);font-weight:950;font-variant-numeric:tabular-nums}.searchrow button{border:1px solid #46ddff;border-radius:11px;background:linear-gradient(145deg,#13c9f8,#0764d5);color:white;display:grid;place-content:center;justify-items:center;gap:3px;font-size:11px;font-weight:900;letter-spacing:.6px}.searchrow button svg{width:35px;height:35px;stroke:white;fill:none;stroke-width:3;stroke-linecap:round}
+.athlete{position:relative;width:100%;min-height:128px;border:2px solid #54728a;border-radius:16px;background:#12273b;color:#e5f0ff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:15px 12px;overflow:hidden}.athlete:disabled{opacity:1}.athlete[data-state=found]{background:linear-gradient(115deg,#ffe66a,#ffc400);border-color:#fff39c;color:#101927;box-shadow:0 0 14px #ffcf0035}.athlete[data-state=confirmed]{background:linear-gradient(115deg,#087a34,#079949);border-color:#52f191;color:#fff;box-shadow:0 0 14px #18ff7130}.athlete[data-state=error]{background:#8c1f2c;border-color:#ff7180;color:#fff}.athlete[data-state=pending]{background:#493b14;border-color:#ffd850;color:#fff1b1}.athlete[data-state=stale]{background:#343e4c;border-color:#b3becb;color:#e5e9f1}.label{font-size:12px;font-weight:850;letter-spacing:1px}.name{font-size:clamp(26px,7vw,46px);line-height:1.1;font-weight:950;overflow-wrap:anywhere;width:100%;margin:7px 0;font-style:italic}.athlete-status{font-size:13px;font-weight:850;line-height:1.25}
+.race{border:1px solid #29465f;border-radius:17px;background:#071321;padding:15px 12px 12px}.signal{display:flex;flex-direction:column;align-items:center;gap:10px;font-size:clamp(17px,4.7vw,29px);font-weight:950;font-style:italic;text-align:center;line-height:1.15;letter-spacing:.3px;color:#fff}.signal:before{content:'';width:clamp(66px,17vw,100px);height:clamp(66px,17vw,100px);border-radius:50%;border:5px solid #ffc1c8;background:radial-gradient(circle at 35% 25%,#ffb4b4,#f32343 48%,#a90020);box-shadow:0 0 25px #ff294c66,inset 0 0 10px #720014}.signal.go:before{border-color:#a2ffb6;background:radial-gradient(circle at 35% 25%,#b4ffd0,#18d455 50%,#007b2b);box-shadow:0 0 25px #2aff6277,inset 0 0 10px #006528}.signal.wait:before{border-color:#ffe9a1;background:radial-gradient(circle at 35% 25%,#fff5b0,#ffbf1b 50%,#a96500);box-shadow:0 0 20px #ffc92866}.state{text-align:center;color:#abc1d5;font-size:12px;font-weight:800;margin:7px 0 14px;min-height:16px}
+.count-panel{border:1px solid #315572;background:linear-gradient(120deg,#132c44,#0b2138);border-radius:13px;text-align:center;padding:12px;min-height:126px;display:flex;flex-direction:column;justify-content:center}.count-label{font-size:13px;letter-spacing:.8px;font-weight:900;color:#c1d9e8}.count{font-size:clamp(64px,18vw,140px);font-weight:950;font-style:italic;line-height:1.02;font-variant-numeric:tabular-nums;color:#4ce1ff}.count-panel[data-mode=counting]{background:linear-gradient(125deg,#ffe85c,#ffca00);border-color:#fff0a3;color:#0c1620}.count-panel[data-mode=counting] .count,.count-panel[data-mode=counting] .count-label{color:#0c1620}.count-panel[data-mode=go]{background:#087e39;border-color:#59f49a}.count-panel[data-mode=go] .count,.count-panel[data-mode=go] .count-label{color:white}.count-panel[data-mode=stop]{background:linear-gradient(125deg,#981a29,#c61f34);border:2px solid #ff697b;box-shadow:0 0 15px #fd2c4b35}.count-panel[data-mode=stop] .count,.count-panel[data-mode=stop] .count-label{color:#fff}.count.word{font-size:clamp(35px,10vw,66px)}.count-panel[data-mode=idle] .count{color:#9fc4e4}
+.settings{border:1px solid #45627d;background:#10243a;border-radius:16px;padding:14px}.settings-top{display:flex;justify-content:space-between;align-items:center;gap:10px}.settings-top button{width:auto;padding:10px 16px}.settings button{min-height:44px;border:1px solid #54c7ef;border-radius:10px;background:#123d5c;color:#fff;font-weight:800;font-size:15px}.settings p{font-size:13px;color:#bfd0de}.sound-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}.sound-row label{font-size:13px;color:#d9e5ee}.sound-row input{width:100%;height:46px;border:1px solid #6889a1;border-radius:9px;background:#06121e;color:#fff;text-align:center;font-size:20px;font-weight:800;margin-top:3px}.settings .test{width:100%;margin-bottom:5px}.sound-check{display:flex;align-items:center;gap:9px;font-weight:800}.sound-check input{width:24px;height:24px;accent-color:#23c8f4}.settings h3{margin:12px 0 4px;font-size:15px}
+@media(min-width:650px){main{gap:16px;padding:18px}.athlete{min-height:155px}.race{padding:18px}.count-panel{min-height:160px}}
 </style></head><body>
-<header><h1>KAIROS START</h1><span class="status" id="connection" role="status">SCOLLEGATO</span></header>
+<header><div class="brand"><small>CRONOMETRAGGIO SCI</small><h1>KAIROS <span>START</span></h1><span class="status" id="connection" role="status">SCOLLEGATO</span></div><div class="tools"><button id="mute" class="tool" aria-label="Attiva o disattiva audio" aria-pressed="true" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="sound-waves" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path id="sound-cross" d="m16 9 5 6m0-6-5 6" hidden/></svg></button><button id="settings-toggle" class="tool" type="button" aria-label="Impostazioni audio" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 0 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2a2 2 0 0 1-4 0v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 0 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14h-.2a2 2 0 0 1 0-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1A2 2 0 0 1 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3v-.2a2 2 0 0 1 4 0V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1A2 2 0 0 1 19.8 7l-.1.1A1.7 1.7 0 0 0 19.4 9 1.7 1.7 0 0 0 21 10h.2a2 2 0 0 1 0 4H21a1.7 1.7 0 0 0-1.6 1z"/></svg></button></div></header>
 <main>
-<section><h2>PROSSIMO PETTORALE</h2>
+<section class="lookup"><h2>CERCA PETTORALE</h2><div class="searchrow">
 <input id="bib" type="number" inputmode="numeric" min="1" max="99999" placeholder="" aria-label="Pettorale">
-<button id="search" disabled>CERCA ATLETA</button>
-<div class="athlete"><div class="label">NOME ATLETA</div><div id="name" class="name" aria-live="polite">—</div><div id="athleteStatus" class="athlete-status">ATTESA PETTORALE</div></div>
-<button id="confirm" class="green" disabled>CONFERMA ATLETA</button>
-</section>
-<section><h2>PARTENZA</h2><div id="signal" class="signal" role="status">STOP</div><div id="state" class="state">ATTESA COLLEGAMENTO</div><div class="count-label">COUNTDOWN · SECONDI</div><div class="count" id="countdown">--</div></section>
-<section><details class="sound"><summary>SEGNALI ACUSTICI · IMPOSTAZIONI</summary>
+<button id="search" type="button" disabled aria-label="Cerca atleta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>CERCA</button></div></section>
+<button id="confirm" class="athlete" data-state="idle" type="button" disabled><span id="athlete-label" class="label">NOME ATLETA</span><span id="name" class="name" aria-live="polite">—</span><span id="athleteStatus" class="athlete-status">ATTESA PETTORALE</span></button>
+<section class="race"><div id="signal" class="signal" role="status">PARTENZA NON AUTORIZZATA</div><div id="state" class="state">ATTESA COLLEGAMENTO</div><div id="count-panel" class="count-panel" data-mode="stop"><div class="count-label" id="count-label">COLLEGAMENTO ASSENTE</div><div class="count word" id="countdown">STOP</div></div></section>
+<section class="settings" id="settings" hidden><div class="settings-top"><h2>SEGNALI ACUSTICI</h2><button id="settings-close" type="button">CHIUDI</button></div>
 <label class="sound-check"><input id="audio-enabled" type="checkbox" checked> Suoni countdown attivi</label>
 <p>Riferimento acustico dal telefono. Il tempo ufficiale dipende dal cancelletto e dalle Heltec. Regola il volume multimediale.</p>
 <h3>Bip di richiamo · inizio countdown</h3><div class="sound-row"><label>Durata (ms)<input id="recall-ms" type="number" min="50" max="950" step="50" value="500"></label><label>Frequenza (Hz)<input id="recall-hz" type="number" min="300" max="3000" step="100" value="700"></label></div><button id="test-recall" class="test" type="button">PROVA RICHIAMO</button>
 <h3>Bip brevi · -4, -3, -2, -1</h3><div class="sound-row"><label>Durata (ms)<input id="short-ms" type="number" min="50" max="950" step="50" value="150"></label><label>Frequenza (Hz)<input id="short-hz" type="number" min="300" max="3000" step="100" value="1000"></label></div><button id="test-short" class="test" type="button">PROVA BIP BREVE</button>
 <h3>Bip finale · VIA</h3><div class="sound-row"><label>Durata (ms)<input id="go-ms" type="number" min="50" max="950" step="50" value="750"></label><label>Frequenza (Hz)<input id="go-hz" type="number" min="300" max="3000" step="100" value="1500"></label></div><button id="test-go" class="test" type="button">PROVA BIP FINALE</button>
 <p id="audio-status" role="status">Suoni attivi · impostazioni salvate sul dispositivo.</p>
-</details></section>
+</section>
 </main>
 <script>
 (function(){
@@ -47,15 +40,19 @@ try{const saved=JSON.parse(localStorage.getItem('kairos.start.audio.v1')||'null'
 function stopAudio(){try{if(window.KairosStart&&typeof KairosStart.stopSound==='function')KairosStart.stopSound();}catch(_){}}
 function playAudio(kind,test=false){if(!test&&!audioPrefs.enabled)return;try{if(!window.KairosStart||typeof KairosStart.playSound!=='function')throw Error('Audio non disponibile');KairosStart.playSound(audioPrefs[kind+'-hz'],audioPrefs[kind+'-ms']);$('audio-status').textContent=test?'Segnale di prova · controlla volume multimediale':'Suoni attivi';}catch(e){$('audio-status').textContent='Audio non disponibile: '+e.message;}}
 window.KAIROS_AUDIO_ERROR=function(){ $('audio-status').textContent='Audio non disponibile · controlla volume e uscita audio'; };
-function saveAudio(){audioPrefs.enabled=$('audio-enabled').checked;for(const k of Object.keys(audioDefaults)){audioPrefs[k]=normalizeAudio(k,$(k).value);$(k).value=audioPrefs[k];}try{localStorage.setItem('kairos.start.audio.v1',JSON.stringify(audioPrefs));}catch(_){}if(!audioPrefs.enabled)stopAudio();$('audio-status').textContent=audioPrefs.enabled?'Suoni attivi':'Suoni disattivati';}
-$('audio-enabled').checked=audioPrefs.enabled;
+function syncAudioIcon(){$('mute').setAttribute('aria-pressed',String(audioPrefs.enabled));$('sound-waves').hidden=!audioPrefs.enabled;$('sound-cross').hidden=audioPrefs.enabled;}
+function saveAudio(){audioPrefs.enabled=$('audio-enabled').checked;for(const k of Object.keys(audioDefaults)){audioPrefs[k]=normalizeAudio(k,$(k).value);$(k).value=audioPrefs[k];}try{localStorage.setItem('kairos.start.audio.v1',JSON.stringify(audioPrefs));}catch(_){}if(!audioPrefs.enabled)stopAudio();syncAudioIcon();$('audio-status').textContent=audioPrefs.enabled?'Suoni attivi':'Suoni disattivati';}
+$('audio-enabled').checked=audioPrefs.enabled;syncAudioIcon();
+function showSettings(show){$('settings').hidden=!show;$('settings-toggle').setAttribute('aria-expanded',String(show));if(show)$('settings').scrollIntoView({block:'start'});}
+$('settings-toggle').onclick=()=>{if(!authorizationActive)showSettings($('settings').hidden);};$('settings-close').onclick=()=>showSettings(false);
+$('mute').onclick=()=>{$('audio-enabled').checked=!audioPrefs.enabled;saveAudio();};
 for(const k of Object.keys(audioDefaults)){$(k).value=audioPrefs[k];$(k).addEventListener('change',saveAudio);}
 $('audio-enabled').addEventListener('change',saveAudio);
 for(const kind of ['recall','short','go'])$('test-'+kind).onclick=()=>{if(authorizationActive)return;saveAudio();playAudio(kind,true);};
 function updateAudio(d,remaining,countdown,go,recall){
  const now=Date.now(),key=bib+':'+nonce;
  if(!link||!d.ready){soundSeenAt=0;stopAudio();return;}
- if(!countdown&&!go&&!recall){soundKey=null;soundLast=null;soundRecall=false;soundGo=false;soundShorts.clear();soundSeenAt=0;return;}
+ if(!countdown&&!go&&!recall){if(soundKey!==null)stopAudio();soundKey=null;soundLast=null;soundRecall=false;soundGo=false;soundShorts.clear();soundSeenAt=0;return;}
  const first=soundKey!==key;
  if(first){soundKey=key;soundLast=null;soundRecall=false;soundGo=false;soundShorts.clear();stopAudio();}
  const fresh=!first&&soundSeenAt>0&&now-soundSeenAt<=1500;
@@ -72,8 +69,21 @@ function updateAudio(d,remaining,countdown,go,recall){
  if(go&&!soundGo){soundGo=true;if(fresh&&soundLast!==null&&soundLast>0&&soundLast<=2)playAudio('go');}
  soundSeenAt=now;
 }
-function stopSignal(label){$('signal').className='signal';$('signal').textContent='STOP';$('state').textContent=label;$('countdown').className='count';$('countdown').textContent='--';}
-function controls(){ for(const k of ['recall','short','go'])$('test-'+k).disabled=authorizationActive; $('search').disabled=!connected||!link||authorizationActive; $('confirm').disabled=!connected||!link||!found||!freshLookup||confirmed||confirmPending; }
+function renderCount(mode,label,value){$('count-panel').dataset.mode=mode;$('count-label').textContent=label;$('countdown').className=typeof value==='number'?'count':'count word';$('countdown').textContent=String(value);}
+function stopSignal(label){$('signal').className='signal';$('signal').textContent='PARTENZA NON AUTORIZZATA';$('state').textContent=label;renderCount('stop','COLLEGAMENTO ASSENTE','STOP');}
+function controls(){
+ for(const k of ['recall','short','go'])$('test-'+k).disabled=authorizationActive;
+ $('settings-toggle').disabled=authorizationActive;if(authorizationActive&&!$('settings').hidden)showSettings(false);
+ $('search').disabled=!connected||!link||authorizationActive;
+ const canConfirm=connected&&link&&found&&freshLookup&&!confirmed&&!confirmPending;
+ $('confirm').disabled=!canConfirm;
+ const label=$('athleteStatus').textContent;
+ const state=!connected||!link?'stale':confirmPending?'pending':confirmed&&freshLookup?'confirmed':canConfirm?'found':label==='PETTORALE NON TROVATO'?'error':found?'stale':'idle';
+ $('confirm').dataset.state=state;
+ $('athlete-label').textContent=state==='confirmed'?'✓ PETTORALE '+bib+' CONFERMATO':state==='found'?'PETTORALE '+bib:state==='pending'?'CONFERMA IN CORSO':'NOME ATLETA';
+ if(state==='found')$('athleteStatus').textContent='TOCCA IL NOME PER CONFERMARE';
+ if(state==='confirmed')$('athleteStatus').textContent='ATLETA CONFERMATO';
+ }
 function clearAthlete(label){clearedConfirmation=null;bib=0;nonce=0;found=false;freshLookup=false;confirmed=false;confirmPending=false;$('name').textContent='—';$('athleteStatus').textContent=label;controls();}
 function request(action,b,n){if(window.KairosStart)KairosStart.request(action,String(b||''),String(n||''));}
 window.KAIROS_ONERROR=function(message){
@@ -124,18 +134,15 @@ window.KAIROS_ONDATA=function(raw){
  authorizationActive=authorized||recall;
  updateAudio(d,remaining,countdown,go,recall);
  $('signal').className=authorized?'signal go':recall?'signal wait':'signal';
- $('signal').textContent=go?'VIA':countdown?'AUTORIZZATO':recall?'ATTENDI':'STOP';
+ $('signal').textContent=authorized?'PARTENZA AUTORIZZATA':'PARTENZA NON AUTORIZZATA';
  $('state').textContent=!link?'ATTESA FINISH':!d.ready?'NON PRONTO':countdown?'COUNTDOWN IN CORSO':go?'PARTENZA AUTORIZZATA':!sameConfirmed?'ATTESA CONFERMA ATLETA':(stage==='go'||stage==='countdown')?'STATO PARTENZA DA VERIFICARE':(states[stage]||'ATTESA FINISH');
- let display='--';
- if(d.ready===true&&link){
-  if(go)display='VIA';
-  else if(countdown)display=Number.isInteger(d.remaining_sec)&&d.remaining_sec>=0&&d.remaining_sec<=300?String(d.remaining_sec):'--';
-  else if(stage==='locked'||stage==='sent')display='STOP';
-  else if(recall||stage==='idle'||stage==='ready')display='--';
- }
- $('countdown').className=display==='VIA'||display==='STOP'?'count word':'count';
- $('countdown').style.color=authorized?'#12e779':'#ffe600';
- $('countdown').textContent=display;
+ const configured=Number.isInteger(d.countdown_sec)&&d.countdown_sec>0&&d.countdown_sec<=300?d.countdown_sec:null;
+ if(!link||!d.ready)renderCount('stop',!link?'COLLEGAMENTO FINISH ASSENTE':'HELTEC NON PRONTA','STOP');
+ else if(go)renderCount('go','PARTENZA','VIA');
+ else if(countdown)renderCount('counting','SECONDI ALLA PARTENZA',remaining);
+ else if(sameConfirmed&&stage==='locked')renderCount('stop','PARTENZA BLOCCATA · ATTENDI','STOP');
+ else if(stage==='go'||stage==='countdown')renderCount('stop','AUTORIZZAZIONE DA VERIFICARE','STOP');
+ else renderCount('idle',configured===null?'ATTESA CONSENSO':'IN ATTESA · SECONDI IMPOSTATI',configured===null?'—':configured);
  controls();
 };
 $('bib').addEventListener('input',()=>{if(!confirmed&&!confirmPending&&clearedConfirmation===null)clearAthlete('PREMI CERCA ATLETA');else controls();});
