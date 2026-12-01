@@ -2,6 +2,12 @@ name: KAIROS CLOUD - Android APK di prova
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - fix/cloud-password-recovery
+    paths:
+      - 'kairos-cloud-mobile/**'
+      - '.github/workflows/kairos-cloud-android-test.yml'
 
 permissions:
   contents: read
