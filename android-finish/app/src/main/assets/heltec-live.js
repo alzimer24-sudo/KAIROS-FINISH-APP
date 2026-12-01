@@ -20,7 +20,7 @@
   const time=screen.querySelector('#kd-time');
   const shown=runningUs();
   time.textContent=(H.state===1||H.state===2)?fmt(shown).padStart(8,'0'):H.state===3?'—':'00:00.00';
-  time.style.color=!H.connected?'#a9c2d7':H.state===1?'#54d9fb':H.state===2?'#4cf07b':'#f4f7ff';
+  time.dataset.mode=!H.connected?'offline':H.state===1?'live':H.state===2?'arrived':H.state===3?'invalid':'idle';
  }
  function permitLabel(){
   return queuedPermit!==null||permitMessage==='Comando in attesa'?'Comando in attesa':!H.connected||permit===null||Date.now()-permitAt>7000?'Consenso non verificato · controlla collegamento':permit?'CONSENSO ATTIVO · non equivale a pista libera':'PARTENZE BLOCCATE · consenso disattivato';
@@ -45,7 +45,7 @@
  });
  function refreshPermit(){
   if(permitView)permitView.textContent=permitLabel();
-  if(screen){screen.querySelector('#kd-permit').textContent=permitLabel();screen.querySelector('#kd-go').disabled=!H.connected||H.state===null||H.state===1||H.ready||saving||Boolean(countdownRequest);screen.querySelector('#kd-countdown').textContent='COUNTDOWN START · '+(H.connected&&trainingConfig&&Date.now()-configAt<7000?trainingConfig.seconds+' s':'—');}
+  if(screen){screen.querySelector('#kd-permit').textContent=permitLabel();screen.querySelector('#kd-consent').dataset.mode=queuedPermit!==null||permitMessage==='Comando in attesa'||!H.connected||permit===null||Date.now()-permitAt>7000?'unknown':permit?'on':'off';screen.querySelector('#kd-go').disabled=!H.connected||H.state===null||H.state===1||H.ready||saving||Boolean(countdownRequest);screen.querySelector('#kd-countdown').textContent='COUNTDOWN START · '+(H.connected&&trainingConfig&&Date.now()-configAt<7000?trainingConfig.seconds+' s':'—');}
  }
  function sendNext(){
   if(controlBusy)return;
@@ -132,7 +132,7 @@
   const put=(id,v)=>{screen.querySelector('#'+id).textContent=v;};
   const bib=(H.state===1||H.state===2||H.state===3)?H.bib:null;
   const matches=M.roster().filter(a=>Number(a.bib)===bib);const a=matches.length===1?matches[0]:null;
-  put('kd-link',H.connected?'FINISH COLLEGATO':'FINISH NON COLLEGATO · tempo finale non disponibile');
+  put('kd-link',H.connected?'● FINISH COLLEGATO':'● FINISH NON COLLEGATO');screen.querySelector('#kd-link').dataset.connected=String(H.connected);screen.querySelector('#kd-current').dataset.mode=!H.connected?'offline':H.state===1?'live':H.state===2?'arrived':H.state===3?'invalid':'idle';
   put('kd-label',!H.connected?(H.state===1?'LIVE INDICATIVO · WIFI ASSENTE':'COLLEGAMENTO NON DISPONIBILE'):H.state===1?'CRONOMETRO IN CORSA':H.state===2?(H.recorded?'ARRIVO REGISTRATO':H.ready?(shortArrival?'ARRIVO ANOMALO · VERIFICA':'ARRIVO RILEVATO · SALVATAGGIO'):'ARRIVO RILEVATO · TEMPO HELTEC'):H.state===3?'ARRIVO NON VALIDO':H.state===0?'IN ATTESA DI START':'IN ATTESA DI DATI');
   put('kd-athlete',a?bib+' · '+a.name:bib?'#'+bib+' · pettorale non in lista':'—');
   showTimer();
@@ -140,15 +140,17 @@
   const nextBib=lookupFresh&&lookupKey&&lookupKey!==consumedKey?lookupBib:null;
   const candidates=M.roster().filter(a=>Number(a.bib)===nextBib);
   put('kd-next',nextBib?'#'+nextBib+' · '+(candidates.length===1?candidates[0].name:candidates.length>1?'PETTORALE DUPLICATO':'Atleta non trovato'):manualBib?'#'+manualBib+' · associazione manuale':'—');
+  screen.querySelector('#kd-next-card').dataset.mode=nextBib?(candidates.length!==1?'error':confirmedKey===lookupKey?'confirmed':'found'):manualBib?'found':'idle';
   put('kd-next-status',!H.connected?'Collegamento non disponibile':nextBib?lookupStatus:manualBib?'Associazione manuale · verifica prima dello START':!lookupFresh?'In attesa di dati START':'In attesa del prossimo pettorale');
   put('kd-diagnostic',lastTransition+(shortArrival?' · ARRIVO MOLTO BREVE: controlla sensore FINISH e dato Heltec':'')+(H.lastError?' · '+H.lastError:''));
   const runs=M.runs().filter(r=>r.status==='FINISHED'&&(r.elapsed_us>0||r.elapsed_ms>0));
   const last=runs[runs.length-1];
-  put('kd-last',last?last.bib+' · '+last.name+'   '+fmt(last.elapsed_us||last.elapsed_ms*1000):'—');
+  put('kd-last',last?last.bib+' · '+last.name:'—');put('kd-last-time',last?fmt(last.elapsed_us||last.elapsed_ms*1000):'—');
   const rank=screen.querySelector('#kd-rank');rank.replaceChildren();
-  const round=last?last.run_no:1;
+  const round=last?last.run_no:1;put('kd-rank-title','CLASSIFICA · MANCHE '+round);
   const sorted=runs.filter(r=>r.run_no===round).sort((a,b)=>(a.elapsed_us||a.elapsed_ms*1000)-(b.elapsed_us||b.elapsed_ms*1000));
-  sorted.forEach((r,i)=>{const line=document.createElement('div');line.style.cssText='display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #35435a';const name=document.createElement('span');name.textContent=(i+1)+'. '+r.bib+' · '+r.name;const time=document.createElement('strong');time.textContent=fmt(r.elapsed_us||r.elapsed_ms*1000);line.append(name,time);rank.appendChild(line);});
+  if(!sorted.length){const empty=document.createElement('p');empty.textContent='In attesa di risultati';rank.appendChild(empty);}
+  sorted.forEach((r,i)=>{const line=document.createElement('div');line.className='kd-rank-row';const name=document.createElement('span');name.textContent=(i+1)+'. '+r.bib+' · '+r.name;const time=document.createElement('strong');time.textContent=fmt(r.elapsed_us||r.elapsed_ms*1000);line.append(name,time);rank.appendChild(line);});
   refreshPermit();
  }
  function athleteOptions(){
@@ -254,12 +256,83 @@
    });
   }
   screen=document.createElement('section');
-  screen.style.cssText='position:fixed;inset:0;z-index:99999;overflow:auto;background:#101b2d;color:#f4f7ff;padding:18px;box-sizing:border-box;font-family:system-ui';
-  screen.innerHTML='<header style="display:flex;justify-content:space-between;align-items:center"><strong>KAIROS · FINISH</strong><button id="kd-manage" style="background:#245b9e;color:#fff;border:0;border-radius:9px;padding:12px;font-weight:700">PASSA A KAIROS APP</button></header><p id="kd-link" style="font-size:13px"></p><div style="background:#192941;border-radius:16px;padding:20px;text-align:center"><div id="kd-label" style="color:#ffd84d;font-weight:800">ATLETA IN PISTA</div><h2 id="kd-athlete">—</h2><div id="kd-time" style="font-size:clamp(48px,13vw,96px);font-weight:800;font-variant-numeric:tabular-nums">00:00.00</div></div><div style="background:#192941;border:1px solid #54d9fb;border-radius:12px;padding:16px;margin-top:14px"><small style="color:#54d9fb;font-weight:800">PROSSIMO A PARTIRE</small><h2 id="kd-next" style="margin:8px 0">—</h2><div id="kd-next-status" style="font-size:13px;color:#a9c2d7"></div></div><div style="background:#173a35;border-radius:12px;padding:16px;margin-top:14px"><small>ULTIMO ARRIVO</small><h2 id="kd-last">—</h2></div><h3>Classifica locale</h3><div id="kd-rank"></div><h3 style="margin-top:20px">CONSENSO PARTENZE</h3><p style="font-size:13px;color:#a9c2d7">Separato dal cronometro · verifica sempre la pista libera.</p><div style="display:flex;gap:12px;margin-top:12px"><button id="kd-stop" style="flex:1;background:#a82935;color:white;padding:18px;border:0;border-radius:10px;font-weight:bold">BLOCCA PARTENZE</button><button id="kd-go" style="flex:1;background:#18784d;color:white;padding:18px;border:0;border-radius:10px;font-weight:bold">DAI CONSENSO</button></div><p id="kd-permit"></p><button id="kd-countdown" type="button" style="width:100%;padding:14px;background:#192941;color:#fff;border:1px solid #54d9fb;border-radius:10px;font-weight:bold">COUNTDOWN START · —</button><p id="kd-diagnostic" style="color:#ffd84d;font-size:13px;overflow-wrap:anywhere"></p><small>Archivio locale</small>';
+  screen.id='kd-race';
+  const raceStyle=document.createElement('style');raceStyle.textContent=`
+#kd-race{--race-bg:#061626;--race-panel:#102b43;--race-border:#3878a0;--race-text:#f5faff;--race-muted:#b8d5e8;--race-accent:#36dfff;position:fixed;inset:0;z-index:99999;background:var(--race-bg);color:var(--race-text);font-family:system-ui,Arial,sans-serif;display:flex;flex-direction:column;overflow:hidden;padding:0;box-sizing:border-box}
+#kd-race[hidden],#kd-race [hidden]{display:none!important}
+#kd-race *{box-sizing:border-box}#kd-race button{touch-action:manipulation;min-height:48px;color:var(--race-text);border:1px solid var(--race-border);background:var(--race-panel);font-weight:850;font-size:14px;border-radius:11px}#kd-race button:disabled{opacity:.42}
+#kd-race button:focus-visible,#kd-race summary:focus-visible{outline:3px solid var(--race-accent);outline-offset:2px}
+#kd-race .kd-header{flex:none;padding:10px 12px;border-bottom:2px solid #29c8f4;display:flex;align-items:center;gap:10px;justify-content:space-between;background:var(--race-bg)}
+#kd-race .kd-logo{width:44px;height:44px;border-radius:12px;flex:none}
+#kd-race .kd-brand{flex:1;min-width:0}#kd-race .kd-brand small{display:block;color:var(--race-muted);font-weight:850;font-size:10px;letter-spacing:1px}
+#kd-race .kd-brand strong{display:block;font-size:clamp(23px,6vw,35px);font-style:italic;line-height:1.05;font-weight:950;letter-spacing:-.7px}#kd-race .kd-brand em{color:var(--race-accent)}
+#kd-race #kd-link{font-size:11px;line-height:1.3;font-weight:850;color:#ffbe50;margin:5px 0 0}#kd-race #kd-link[data-connected=true]{color:#71f3a5}
+#kd-race .kd-gear{width:48px;padding:7px;display:grid;place-items:center;flex:none;font-size:25px}
+#kd-race .kd-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px;scroll-behavior:auto}
+#kd-race .kd-wrap{max-width:780px;margin:auto;display:grid;gap:11px}
+#kd-race #kd-manage{width:100%;background:#12558b;color:white;border:1px solid #39b9ef;font-size:16px}
+#kd-race .kd-card{border:1px solid var(--race-border);background:var(--race-panel);border-radius:15px;padding:14px;min-width:0}
+#kd-race .kd-label{font-size:12px;letter-spacing:1px;font-weight:900;color:var(--race-muted);line-height:1.25}
+#kd-race .kd-current{text-align:center;background:radial-gradient(ellipse at 75% 100%,#1b577d,#0a263e 64%,#091d30);border:2px solid #3cc9ee;padding:16px 9px}
+#kd-race .kd-current[data-mode=arrived]{border-color:#59e990}#kd-race .kd-current[data-mode=invalid]{border-color:#ff6575}#kd-race .kd-current[data-mode=offline]{border-color:#ffab56}
+#kd-race #kd-label{color:var(--race-muted);font-size:12px;font-weight:900;letter-spacing:.5px;line-height:1.3}
+#kd-race #kd-athlete{font-size:clamp(24px,6vw,42px);font-weight:950;font-style:italic;line-height:1.12;overflow-wrap:anywhere;margin:9px 0 4px;color:var(--race-text)}
+#kd-race #kd-time{font-size:clamp(40px,12vw,102px);font-weight:950;letter-spacing:-.055em;font-style:italic;line-height:1.12;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--race-text);margin:5px 0 10px}
+#kd-race #kd-time[data-mode=live]{color:var(--race-accent)}#kd-race #kd-time[data-mode=arrived]{color:#65ff9f}#kd-race #kd-time[data-mode=offline]{color:#b4c6d4}#kd-race #kd-time[data-mode=invalid]{color:#ff8490}
+#kd-race #kd-next-card[data-mode=found]{background:#ffdf36;color:#111927;border-color:#fff39c}
+#kd-race #kd-next-card[data-mode=confirmed]{background:#087e39;color:#fff;border-color:#59e990}
+#kd-race #kd-next-card[data-mode=error]{background:#9e1d2b;color:#fff;border-color:#ff6d7f}
+#kd-race #kd-next-card:not([data-mode=idle]) .kd-label,#kd-race #kd-next-card:not([data-mode=idle]) #kd-next-status{color:inherit}
+#kd-race #kd-next,#kd-race #kd-last{font-size:clamp(20px,5.5vw,32px);font-weight:900;line-height:1.16;overflow-wrap:anywhere;margin:7px 0 3px;color:inherit}
+#kd-race #kd-next-status{font-size:12px;font-weight:750;color:var(--race-muted)}
+#kd-race .kd-last{border-color:#4bea90;background:#103c31;color:#fff}#kd-race .kd-last .kd-label{color:#8df2b5}#kd-race #kd-last{color:#fff}#kd-race #kd-last-time{color:#75ffa6;font-size:clamp(32px,8vw,52px);font-weight:950;font-variant-numeric:tabular-nums;line-height:1.15;margin-top:8px}
+#kd-race .kd-rank-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:11px 0;border-bottom:1px solid var(--race-border);font-size:16px}#kd-race .kd-rank-row span{min-width:0;overflow-wrap:anywhere}#kd-race .kd-rank-row strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+#kd-race #kd-rank-title{color:var(--race-accent)}#kd-race #kd-diagnostic{font-size:13px;overflow-wrap:anywhere;color:var(--race-muted);margin:6px 0}
+#kd-race .kd-consent{flex:none;background:var(--race-bg);border-top:2px solid var(--race-border);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}
+#kd-race .kd-consent-inner{max-width:780px;margin:auto}#kd-race #kd-permit{font-size:12px;font-weight:850;line-height:1.35;margin:0 0 8px;padding:8px 10px;border-radius:9px;background:#57420c;color:#fff4bb}
+#kd-race #kd-consent[data-mode=on] #kd-permit{background:#08753a;color:#fff}#kd-race #kd-consent[data-mode=off] #kd-permit{background:#a51b2a;color:#fff}
+#kd-race .kd-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}#kd-race #kd-stop,#kd-race #kd-go{font-size:19px;min-height:60px;font-weight:950;color:#fff;line-height:1.1}#kd-race #kd-stop{background:#bd1d34;border:2px solid #ff8191}#kd-race #kd-go{background:#087e39;border:2px solid #61ec9b}
+#kd-race #kd-settings{flex:none;background:var(--race-bg);border-bottom:1px solid var(--race-border);padding:12px;max-height:40vh;overflow:auto}#kd-race .kd-settings-inner{max-width:780px;margin:auto;display:grid;gap:8px}#kd-race .kd-settings-inner button[aria-pressed=true]{border:3px solid var(--race-accent)}
+#kd-race[data-theme=sun]{--race-bg:#fff;--race-panel:#f2f5f8;--race-border:#111;--race-text:#111;--race-muted:#222;--race-accent:#064d9c}
+#kd-race[data-theme=sun] .kd-header{border-color:#064d9c}#kd-race[data-theme=sun] #kd-link{color:#9e3500}#kd-race[data-theme=sun] #kd-link[data-connected=true]{color:#075b25}
+#kd-race[data-theme=sun] .kd-current{background:#fff;border:3px solid #111}#kd-race[data-theme=sun] .kd-card{border-width:2px}#kd-race[data-theme=sun] #kd-time[data-mode=live]{color:#000}#kd-race[data-theme=sun] #kd-time[data-mode=arrived]{color:#006b29}#kd-race[data-theme=sun] #kd-time[data-mode=offline]{color:#444}#kd-race[data-theme=sun] #kd-time[data-mode=invalid]{color:#a70018}
+#kd-race[data-theme=sun] #kd-next-card[data-mode=found]{background:#ffdf00;border-color:#111}#kd-race[data-theme=sun] #kd-next-card[data-mode=confirmed]{background:#006b29;border-color:#003d18}
+#kd-race[data-theme=sun] .kd-last{background:#fff;color:#111;border-color:#006b29}#kd-race[data-theme=sun] .kd-last .kd-label,#kd-race[data-theme=sun] #kd-last-time{color:#006b29}#kd-race[data-theme=sun] #kd-last{color:#111}
+#kd-race[data-theme=sun] #kd-stop{background:#a70018;border-color:#61000f}#kd-race[data-theme=sun] #kd-go{background:#006b29;border-color:#003d18}
+@media(min-width:650px){#kd-race .kd-wrap{grid-template-columns:1fr 1fr}#kd-race .kd-current,#kd-race .kd-full{grid-column:1/-1}}
+@media(max-width:350px){#kd-race .kd-logo{display:none}#kd-race #kd-time{font-size:40px}#kd-race .kd-card{padding:10px}}
+/* Keep the existing management page and its controls; match the race palette. */
+body.finish-v10{background:#061626}body.finish-v10 .finish-brand-name{font-style:italic}body.finish-v10 .finish-card{background:#102b43;border-color:#3878a0}body.finish-v10 .latest-finish{background:#103c31;color:#fff}body.finish-v10 .latest-finish #last-name{color:#fff}body.finish-v10 .latest-finish #last-time{color:#75ffa6}
+html[data-finish-theme=sun] body.finish-v10{--text:#111;--muted:#222;--green:#006b29;--red:#a70018;--yellow:#704800;--cyan:#064d9c;background:#fff;color:#111}
+html[data-finish-theme=sun] body.finish-v10 :is(.finish-appbar,.finish-nav,.finish-card,.finish-kpi,.finish-details,.setup-countdown,.big-timer,.item,.finish-shortcuts a,.finish-details[open] summary,.selected-competitor,.badge,.stat,.empty){background:#f2f5f8;color:#111;border-color:#333;box-shadow:none}
+html[data-finish-theme=sun] body.finish-v10 :is(.small,.muted,.section-overline,.kpi-title,.kpi-foot,.finish-intro p,.finish-card-desc,.timer-label,.timer-hint,.details-content p,.last-detail span,.item-sub,.finish-shortcuts small,.finish-select-line label){color:#222}
+html[data-finish-theme=sun] body.finish-v10 :is(.kpi-value,.item .bib,.item .name,.finish-rank-table td,.finish-best-table td,.finish-recent-table td,th,.last-detail strong,#last-name){color:#111}
+html[data-finish-theme=sun] body.finish-v10 :is(#last-time,#time-display,.result-good,.item-time,.status-dot){color:#006b29}
+html[data-finish-theme=sun] body.finish-v10 :is(.finish-nav a,.section-link,.file-upload,button.dark,button.ghost,input,select){background:#fff;color:#111;border:2px solid #333}
+html[data-finish-theme=sun] body.finish-v10 .finish-nav a.current{background:#064d9c;color:white}
+html[data-finish-theme=sun] body.finish-v10 .finish-connection>span{background:white;color:#111;border-color:#333}html[data-finish-theme=sun] body.finish-v10 .finish-connection b{color:#006b29}html[data-finish-theme=sun] body.finish-v10 .finish-connection b.down{color:#a70018}
+`;
+  document.head.appendChild(raceStyle);
+  screen.innerHTML=`<div class="kd-header"><img class="kd-logo" src="./kairos-icon-512.png" alt=""><div class="kd-brand"><small>CRONOMETRAGGIO SCI</small><strong>KAIROS <em>FINISH</em></strong><p id="kd-link" role="status">COLLEGAMENTO IN CORSO</p></div><button id="kd-gear" class="kd-gear" type="button" aria-label="Impostazioni" aria-expanded="false">⚙</button></div>
+  <div id="kd-settings" hidden><div class="kd-settings-inner"><strong>IMPOSTAZIONI FINISH</strong><div class="kd-actions"><button id="kd-race-theme" type="button" aria-pressed="true">RACE SCURO</button><button id="kd-sun-theme" type="button" aria-pressed="false">☀ ALTA VISIBILITÀ</button></div><button id="kd-countdown" type="button">COUNTDOWN START · —</button><p id="kd-diagnostic"></p><button id="kd-settings-close" type="button">TORNA A FINISH</button></div></div>
+  <div class="kd-scroll"><div class="kd-wrap"><button id="kd-manage" class="kd-full" type="button">PASSA A KAIROS APP ›</button><div class="kd-card kd-current" id="kd-current" data-mode="idle"><div class="kd-label">ATLETA IN PISTA / ARRIVO</div><h2 id="kd-athlete">—</h2><div id="kd-time" data-mode="idle">00:00.00</div><div id="kd-label" role="status">IN ATTESA DI DATI</div></div>
+  <div class="kd-card" id="kd-next-card" data-mode="idle"><div class="kd-label">PROSSIMO A PARTIRE</div><h2 id="kd-next">—</h2><div id="kd-next-status"></div></div>
+  <div class="kd-card kd-last"><div class="kd-label">ULTIMO ARRIVO REGISTRATO</div><h2 id="kd-last">—</h2><div id="kd-last-time">—</div></div>
+  <div class="kd-card kd-full"><div class="kd-label" id="kd-rank-title">CLASSIFICA · MANCHE 1</div><div id="kd-rank"></div></div></div></div>
+  <div id="kd-consent" class="kd-consent" data-mode="unknown"><div class="kd-consent-inner"><p id="kd-permit" role="status">Consenso da verificare</p><div class="kd-actions"><button id="kd-stop" type="button">STOP</button><button id="kd-go" type="button">CONSENSO</button></div></div></div>`;
+  let raceTheme='race';try{if(localStorage.getItem('kairos.finish.theme')==='sun')raceTheme='sun';}catch(_){}
+  function setRaceTheme(theme){raceTheme=theme==='sun'?'sun':'race';screen.dataset.theme=raceTheme;document.documentElement.dataset.finishTheme=raceTheme;screen.querySelector('#kd-race-theme').setAttribute('aria-pressed',String(raceTheme==='race'));screen.querySelector('#kd-sun-theme').setAttribute('aria-pressed',String(raceTheme==='sun'));try{localStorage.setItem('kairos.finish.theme',raceTheme);}catch(_){}}
+  setRaceTheme(raceTheme);
+  screen.querySelector('#kd-race-theme').onclick=()=>setRaceTheme('race');
+  screen.querySelector('#kd-sun-theme').onclick=()=>setRaceTheme('sun');
+  function showRaceSettings(show){screen.querySelector('#kd-settings').hidden=!show;screen.querySelector('#kd-gear').setAttribute('aria-expanded',String(show));}
+  showRaceSettings(false);
+  screen.querySelector('#kd-gear').onclick=()=>showRaceSettings(screen.querySelector('#kd-settings').hidden);
+  screen.querySelector('#kd-settings-close').onclick=()=>showRaceSettings(false);
   document.body.appendChild(screen);
-  screen.querySelector('#kd-manage').onclick=()=>{screen.hidden=true;};
-  screen.querySelector('#kd-countdown').onclick=()=>{screen.hidden=true;const input=document.getElementById('gap-input');if(input){const details=input.closest('details');if(details)details.open=true;input.scrollIntoView({block:'center'});}};
-  const back=document.createElement('button');back.textContent='PASSA A KAIROS FINISH';back.style.cssText='position:fixed;bottom:8px;right:8px;z-index:99998;padding:12px;background:#ffd84d;color:#101b2d;border:0;border-radius:9px;font-weight:800';back.onclick=()=>{screen.hidden=false;renderDisplay();};document.body.appendChild(back);
+  screen.querySelector('#kd-manage').onclick=()=>{showRaceSettings(false);screen.hidden=true;};
+  screen.querySelector('#kd-countdown').onclick=()=>{showRaceSettings(false);screen.hidden=true;const input=document.getElementById('gap-input');if(input){const details=input.closest('details');if(details)details.open=true;input.scrollIntoView({block:'center'});}};
+  const back=document.createElement('button');back.textContent='PASSA A KAIROS FINISH';back.style.cssText='position:fixed;bottom:8px;right:8px;z-index:99998;padding:14px;background:#12558b;color:#fff;border:1px solid #36d4ff;border-radius:10px;font-weight:900;min-height:48px';back.onclick=()=>{showRaceSettings(false);screen.hidden=false;renderDisplay();};document.body.appendChild(back);
   for(const [id,v] of [['kd-stop',0],['kd-go',1]])screen.querySelector('#'+id).onclick=()=>setPermit(v);
   setInterval(showTimer,30);
   setInterval(renderDisplay,500);
