@@ -335,7 +335,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:6px 16px 24px
  </section>
  <section id="impostazioni" class="finish-card finish-settings"><div class="finish-card-head"><div><div class="section-overline">PREPARAZIONE</div><h2>Impostazioni e lista atleti</h2></div><a href="/start.html" class="section-link">VAI A START ›</a></div>
   <details class="finish-details"><summary>Modalità allenamento / gara <span>▾</span></summary><div class="details-content"><div class="form-row"><select id="mode-select" aria-label="Modalità sessione"><option value="training">Allenamento</option><option value="race">Gara</option></select><button id="mode-button" class="blue">APPLICA</button></div><p class="small">Modalità condivisa con la postazione Start. <span id="mode-label">Allenamento</span></p></div></details>
-  <details class="finish-details"><summary>Lista atleti e countdown Start <span>▾</span></summary><div class="details-content"><div class="setup-countdown"><label for="gap-input"><strong>COUNTDOWN DOPO IL SECONDO OK</strong><br><span class="small">Durata per tutti i pettorali; la partenza effettiva dipende soltanto dal cancelletto.</span></label><div class="form-row"><input id="gap-input" type="number" min="1" max="600" step="1" value="30"><button id="gap-save" class="blue">SALVA SECONDI</button></div><div class="presets"><button type="button" class="ghost" data-gap-preset="15">15 s</button><button type="button" class="ghost" data-gap-preset="30">30 s</button><button type="button" class="ghost" data-gap-preset="45">45 s</button><button type="button" class="ghost" data-gap-preset="60">60 s</button></div></div><div class="row"><b>LISTA CONDIVISA</b><a href="#" id="export-roster" class="section-link">ESPORTA CSV ↓</a></div><div id="roster-list" class="roster-list"></div><div class="form-row"><button id="add-athlete" class="dark">+ ATLETA</button><button id="remove-athlete" class="ghost">− ATLETA</button><label class="file-upload">IMPORTA CSV <input id="import-csv" type="file" accept=".csv,text/csv"></label></div><p class="small">CSV: pettorale,nome,categoria. Prepara qui la lista prima dell'allenamento.</p></div></details>
+  <details class="finish-details"><summary>Lista atleti e countdown Start <span>▾</span></summary><div class="details-content"><div class="setup-countdown"><label for="gap-input"><strong>DURATA COUNTDOWN START</strong><br><span class="small">Da 6 a 300 secondi. Attiva STOP prima di modificare; i secondi di sicurezza restano invariati.</span></label><div class="form-row"><input id="gap-input" type="number" inputmode="numeric" min="6" max="300" step="1" value="15"><button id="gap-save" class="blue">SALVA SECONDI</button></div><div class="presets"><button type="button" class="ghost" data-gap-preset="15">15 s</button><button type="button" class="ghost" data-gap-preset="30">30 s</button><button type="button" class="ghost" data-gap-preset="45">45 s</button><button type="button" class="ghost" data-gap-preset="60">60 s</button></div><p id="gap-hardware-status" class="small" role="status">Attesa lettura Heltec</p></div><div class="row"><b>LISTA CONDIVISA</b><a href="#" id="export-roster" class="section-link">ESPORTA CSV ↓</a></div><div id="roster-list" class="roster-list"></div><div class="form-row"><button id="add-athlete" class="dark">+ ATLETA</button><button id="remove-athlete" class="ghost">− ATLETA</button><label class="file-upload">IMPORTA CSV <input id="import-csv" type="file" accept=".csv,text/csv"></label></div><p class="small">CSV: pettorale,nome,categoria. Prepara qui la lista prima dell'allenamento.</p></div></details>
   <details class="finish-details"><summary>Backup e fine giornata <span>▾</span></summary><div class="details-content"><p>Prima di lasciare la rete della Heltec, esporta la giornata. Il caricamento su Kairos Cloud sarà disponibile quando realizzeremo la sincronizzazione.</p><div class="form-row"><a class="file-upload" href="/api/day_package.zip" download>SCARICA GIORNATA ZIP ↓</a><a class="file-upload" href="/analisi.html#daily-report-panel">REPORT E METEO ›</a></div></div></details>
   <details class="finish-details finish-danger"><summary>Operazioni avanzate <span>▾</span></summary><div class="details-content"><p class="small">Attenzione: eliminare i risultati richiede conferma esplicita.</p><button id="reset-button" class="danger">AZZERA TUTTI I RISULTATI</button></div></details>
  </section>
@@ -512,7 +512,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
           const names=historical.get(a.bib);
           if(names&&(!names.has(a.name.trim().toLowerCase())||names.size>1)){error='Pettorale #'+a.bib+' già utilizzato nei risultati di questo allenamento. Usa un altro numero o un nuovo allenamento.';break;}
         }
-        if(!error){demo.roster=list;demo.min_start_gap_sec=body.countdown_sec;}
+        if(!error){demo.roster=list;if(!REAL)demo.min_start_gap_sec=body.countdown_sec;}
       }
    } else if(path==='/api/start_gap'){demo.min_start_gap_sec=body.seconds;
    } else if(path==='/api/mode'){demo.mode=body.mode;
@@ -910,8 +910,11 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     setButton('reset-button', true);
     if (modeDraft === null && document.activeElement !== $('mode-select')) $('mode-select').value = state.mode;
     setButton('mode-button', true);
-    if (gapDraft === null && document.activeElement !== $('gap-input')) $('gap-input').value = state.min_start_gap_sec;
-    setButton('gap-save', true);
+    const real=window.KAIROS_LOCAL?.real, hw=window.KAIROS_HELTEC;
+     if (gapDraft === null && document.activeElement !== $('gap-input')) $('gap-input').value = real ? (hw?.countdown ?? '') : state.min_start_gap_sec;
+     const gapStatus=$('gap-hardware-status');
+     if(gapStatus)gapStatus.textContent=real ? (hw?.countdownStatus?.() || 'Attesa lettura Heltec') : 'Modalità dimostrativa';
+    setButton('gap-save', !real || Boolean(hw?.canSetCountdown?.()));
     setButton('add-athlete', true);
     setButton('remove-athlete', state.roster.length > 0);
     const roster = $('roster-list');
@@ -1056,8 +1059,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     }));
     const selectedCountdown = () => {
       const seconds = Number($('gap-input').value);
-      if (!Number.isInteger(seconds) || seconds < 1 || seconds > 600) {
-        toast('Countdown: scegli da 1 a 600 secondi.', true);
+      if (!Number.isInteger(seconds) || seconds < 6 || seconds > 300) {
+        toast('Countdown: scegli da 6 a 300 secondi.', true);
         return null;
       }
       return seconds;
@@ -1065,7 +1068,15 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     $('gap-save').addEventListener('click', async () => {
       const seconds = selectedCountdown();
       if (seconds === null) return;
-      const result = await command('/api/start_gap', {seconds}, `Distacco minimo impostato a ${seconds} s`);
+      if(window.KAIROS_LOCAL?.real){
+         try{
+           const hw=window.KAIROS_HELTEC;
+           if(!hw?.setCountdown)throw Error('Heltec non collegata');
+           $('gap-save').disabled=true;
+           await hw.setCountdown(seconds);
+         }catch(e){toast(e.message||'Countdown non confermato',true);return;}
+       }
+       const result = await command('/api/start_gap', {seconds}, 'Countdown impostato a '+seconds+' s · verifica il valore su START');
       if (result) gapDraft = null;
     });
     $('mode-select').addEventListener('change', e => {modeDraft = e.target.value;});
@@ -1084,7 +1095,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
       const name = prompt('Nome e cognome:');
       if (name === null) return;
       const cat = prompt('Categoria (es. U14-M):') ?? '';
-      const countdown_sec = selectedCountdown();
+      const countdown_sec = window.KAIROS_LOCAL?.real ? (state.min_start_gap_sec || 15) : selectedCountdown();
       if (countdown_sec === null) return;
       await command('/api/roster', {roster: [...state.roster, {bib, name: name.trim(), cat: cat.trim()}], countdown_sec}, `Atleta #${bib} aggiunto`);
     });
@@ -1095,7 +1106,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
       const athlete = state.roster.find(a => a.bib === bib);
       if (!athlete) {toast('Pettorale non presente.', true); return;}
       if (!confirm(`Eliminare #${bib} ${athlete.name}? Le prove già concluse resteranno salvate.`)) return;
-      const countdown_sec = selectedCountdown();
+      const countdown_sec = window.KAIROS_LOCAL?.real ? (state.min_start_gap_sec || 15) : selectedCountdown();
       if (countdown_sec === null) return;
       await command('/api/roster', {roster: state.roster.filter(a => a.bib !== bib), countdown_sec}, `Atleta #${bib} rimosso`);
     });
@@ -1106,7 +1117,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
         const roster = csvToRoster(await file.text());
         if (!roster.length) throw Error('Nessun atleta trovato');
         if (!confirm(`Importare ${roster.length} atleti? La lista verrà sostituita. I risultati già registrati resteranno salvati.`)) return;
-        const countdown_sec = selectedCountdown();
+        const countdown_sec = window.KAIROS_LOCAL?.real ? (state.min_start_gap_sec || 15) : selectedCountdown();
         if (countdown_sec === null) return;
         await command('/api/roster', {roster, countdown_sec}, `Importati ${roster.length} atleti · countdown ${countdown_sec} s`);
       } catch (err) { toast(err.message, true); }

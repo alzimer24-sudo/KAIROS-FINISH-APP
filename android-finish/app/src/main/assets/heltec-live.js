@@ -11,6 +11,8 @@
  let lastNativeState=null,select,view,sub,controlBusy=false,permitView,confirmed=null,confirmedKey=null,consumedKey=null,manualBib=null;
  let lookupBib=null,lookupKey=null,lookupAt=0,lookupStatus='',lastTransition='',shortArrival=false;
  let permit=null,permitAt=0,permitMessage='Consenso da verificare',queuedPermit=null,saving=false;
+ let trainingConfig=null,configAt=0,countdownRequest=null,configMessage='';
+ H.countdown=null;
  // The visual clock is independent of every subsequent Wi-Fi sample. Only a hardware state transition ends it.
  const runningUs=()=>H.state===1&&visualStartMs!==null?Math.max(0,performance.now()-visualStartMs)*1000:liveUs;
  function showTimer(){
@@ -23,19 +25,49 @@
  function permitLabel(){
   return queuedPermit!==null||permitMessage==='Comando in attesa'?'Comando in attesa':!H.connected||permit===null||Date.now()-permitAt>7000?'Consenso non verificato · controlla collegamento':permit?'CONSENSO ATTIVO · non equivale a pista libera':'PARTENZE BLOCCATE · consenso disattivato';
  }
+ function canConfigure(){
+  return H.connected&&H.state!==null&&H.state!==1&&!H.ready&&!saving&&permit===false&&Date.now()-permitAt<7000&&trainingConfig!==null&&Date.now()-configAt<7000&&queuedPermit===null;
+ }
+ H.canSetCountdown=()=>canConfigure()&&!countdownRequest;
+ H.countdownStatus=()=>countdownRequest?'Salvataggio / verifica in corso…':!H.connected||!trainingConfig||Date.now()-configAt>=7000?'Countdown Heltec non verificato':('Heltec FINISH: '+trainingConfig.seconds+' s · sicurezza '+trainingConfig.clearance+' s'+(configMessage?' · '+configMessage:permit===false?' · modifica disponibile':' · attiva STOP prima di modificare'));
+ function completeCountdown(error){
+  if(!countdownRequest)return;
+  const req=countdownRequest;countdownRequest=null;clearTimeout(req.timeout);
+  configMessage=error?'Salvataggio non confermato':'Salvato su FINISH · verifica il valore su START';
+  if(error)req.reject(Error(error));else req.resolve(trainingConfig.seconds);
+ }
+ H.setCountdown=seconds=>new Promise((resolve,reject)=>{
+  if(!Number.isInteger(seconds)||seconds<6||seconds>300){reject(Error('Countdown: da 6 a 300 secondi'));return;}
+  if(!H.canSetCountdown()){reject(Error('Prima attiva STOP, concludi la prova e attendi la lettura Heltec'));return;}
+  const req={seconds,phase:'queued',resolve,reject,timeout:null};countdownRequest=req;configMessage='';
+  req.timeout=setTimeout(()=>{if(countdownRequest===req){completeCountdown('Tempo di risposta scaduto: verifica il valore sulla Heltec');refreshPermit();}},12000);
+  refreshPermit();sendNext();
+ });
  function refreshPermit(){
   if(permitView)permitView.textContent=permitLabel();
-  if(screen){screen.querySelector('#kd-permit').textContent=permitLabel();screen.querySelector('#kd-go').disabled=!H.connected||H.state===null||H.state===1||H.ready||saving;}
+  if(screen){screen.querySelector('#kd-permit').textContent=permitLabel();screen.querySelector('#kd-go').disabled=!H.connected||H.state===null||H.state===1||H.ready||saving||Boolean(countdownRequest);screen.querySelector('#kd-countdown').textContent='COUNTDOWN START · '+(H.connected&&trainingConfig&&Date.now()-configAt<7000?trainingConfig.seconds+' s':'—');}
  }
  function sendNext(){
-  if(controlBusy||queuedPermit===null)return;
+  if(controlBusy)return;
+  if(queuedPermit===null){
+   const req=countdownRequest;if(!req)return;
+   if(req.phase==='queued'){
+    if(!canConfigure()){completeCountdown('Consenso o collegamento cambiato: modifica non inviata');return;}
+    req.clearance=trainingConfig.clearance;req.phase='post';controlBusy=true;
+    try{control('training','countdown_sec='+req.seconds+'&clearance_sec='+req.clearance);}catch(e){controlBusy=false;completeCountdown('Comando non inviato');}
+   }else if(req.phase==='verifyQueued'){
+    req.phase='verify';controlBusy=true;
+    try{control('training');}catch(e){controlBusy=false;completeCountdown('Impossibile verificare il valore');}
+   }
+   return;
+  }
   const v=queuedPermit;queuedPermit=null;
-  if(v===1&&(!H.connected||H.state===null||H.state===1||H.ready||saving)){permitMessage='Consenso da verificare';refreshPermit();return;}
+  if(v===1&&(!H.connected||H.state===null||H.state===1||H.ready||saving||countdownRequest)){permitMessage='Consenso da verificare';refreshPermit();return;}
   controlBusy=true;permit=null;permitMessage='Comando in attesa';refreshPermit();
   try{control('training/permit','permit='+v);}catch(e){controlBusy=false;permitMessage='Consenso da verificare';refreshPermit();}
  }
  function setPermit(v){
-  if(v===1&&(!H.connected||H.state===null||H.state===1||H.ready||saving)){alert('Attendi la conclusione della prova e verifica che il tracciato sia libero.');return;}
+  if(v===1&&(!H.connected||H.state===null||H.state===1||H.ready||saving||countdownRequest)){alert('Attendi la conclusione della prova e verifica che il tracciato sia libero.');return;}
   if(v===1&&!confirm('Hai verificato che la pista sia libera? Attivare il consenso alla prossima partenza?'))return;
   queuedPermit=v;permitMessage='Comando in attesa';refreshPermit();sendNext();
  }
@@ -44,7 +76,7 @@
   controlBusy=false;
   try{
    const r=JSON.parse(raw);
-   if(r.status!==200){if(r.endpoint==='lookup'){lookupAt=0;}if(r.endpoint==='training'||r.endpoint==='training/permit'){permit=null;permitMessage='Consenso da verificare';}return;}
+   if(r.status!==200){if(r.endpoint==='lookup'){lookupAt=0;}if(r.endpoint==='training'||r.endpoint==='training/permit'){permit=null;permitMessage='Consenso da verificare';}if(r.endpoint==='training'){configAt=0;if(countdownRequest&&(countdownRequest.phase==='post'||countdownRequest.phase==='verify'))completeCountdown('Risposta Heltec non valida: verifica il countdown');}return;}
    const d=JSON.parse(r.data);
    if(r.endpoint==='lookup'&&!r.post){
     lookupAt=Date.now();
@@ -61,12 +93,19 @@
    }
    if(r.endpoint==='training'&&!r.post){
     permit=typeof d.permit==='boolean'?d.permit:null;permitAt=Date.now();permitMessage='Consenso da verificare';
+    if(Number.isInteger(d.countdown_sec)&&d.countdown_sec>=6&&d.countdown_sec<=300&&Number.isInteger(d.clearance_sec)&&d.clearance_sec>=0&&d.clearance_sec<=120){
+     trainingConfig={seconds:d.countdown_sec,clearance:d.clearance_sec};configAt=Date.now();H.countdown=d.countdown_sec;
+    }else{trainingConfig=null;configAt=0;H.countdown=null;}
+    if(countdownRequest?.phase==='verify')completeCountdown(trainingConfig&&trainingConfig.seconds===countdownRequest.seconds&&trainingConfig.clearance===countdownRequest.clearance?null:'Valore Heltec diverso da quello richiesto');
+   }
+   if(r.endpoint==='training'&&r.post&&countdownRequest?.phase==='post'){
+    if(d.ok===true)countdownRequest.phase='verifyQueued';else completeCountdown('Configurazione rifiutata dalla Heltec');
    }
    if(r.endpoint==='training/permit'&&r.post){
     permit=null;permitMessage='Consenso da verificare';
     if(queuedPermit===null){controlBusy=true;control('training');}
    }
-  }catch(e){controlBusy=false;permit=null;permitMessage='Consenso da verificare';}
+  }catch(e){controlBusy=false;permit=null;permitMessage='Consenso da verificare';if(countdownRequest&&(countdownRequest.phase==='post'||countdownRequest.phase==='verify'))completeCountdown('Risposta non interpretabile');}
   finally{refreshPermit();if(!controlBusy)sendNext();setView();}
  };
  const fmt=us=>{
@@ -198,7 +237,7 @@
    controls.innerHTML='<button class="danger" id="v13-stop">STOP</button><button class="primary" id="v13-go">CONSENSO</button><p id="v13-permit" role="status">Consenso da verificare</p>';
    panel.prepend(controls);permitView=controls.querySelector('#v13-permit');
    for(const [id,v] of [['v13-stop',0],['v13-go',1]])controls.querySelector('#'+id).onclick=()=>setPermit(v);
-   let cycle=0;setInterval(()=>{if(!controlBusy){if(queuedPermit!==null){sendNext();return;}controlBusy=true;try{control(cycle++%2===0?'training':'lookup');}catch(e){controlBusy=false;}}},700);
+   let cycle=0;setInterval(()=>{if(!controlBusy){if(queuedPermit!==null||countdownRequest){sendNext();return;}controlBusy=true;try{control(cycle++%2===0?'training':'lookup');}catch(e){controlBusy=false;}}},700);
    select=panel.querySelector('#heltec-bib');
    view=panel.querySelector('#heltec-state');
    sub=panel.querySelector('#heltec-source');
@@ -216,9 +255,10 @@
   }
   screen=document.createElement('section');
   screen.style.cssText='position:fixed;inset:0;z-index:99999;overflow:auto;background:#101b2d;color:#f4f7ff;padding:18px;box-sizing:border-box;font-family:system-ui';
-  screen.innerHTML='<header style="display:flex;justify-content:space-between;align-items:center"><strong>KAIROS · FINISH</strong><button id="kd-manage" style="background:#245b9e;color:#fff;border:0;border-radius:9px;padding:12px;font-weight:700">PASSA A KAIROS APP</button></header><p id="kd-link" style="font-size:13px"></p><div style="background:#192941;border-radius:16px;padding:20px;text-align:center"><div id="kd-label" style="color:#ffd84d;font-weight:800">ATLETA IN PISTA</div><h2 id="kd-athlete">—</h2><div id="kd-time" style="font-size:clamp(48px,13vw,96px);font-weight:800;font-variant-numeric:tabular-nums">00:00.00</div></div><div style="background:#192941;border:1px solid #54d9fb;border-radius:12px;padding:16px;margin-top:14px"><small style="color:#54d9fb;font-weight:800">PROSSIMO A PARTIRE</small><h2 id="kd-next" style="margin:8px 0">—</h2><div id="kd-next-status" style="font-size:13px;color:#a9c2d7"></div></div><div style="background:#173a35;border-radius:12px;padding:16px;margin-top:14px"><small>ULTIMO ARRIVO</small><h2 id="kd-last">—</h2></div><h3>Classifica locale</h3><div id="kd-rank"></div><h3 style="margin-top:20px">CONSENSO PARTENZE</h3><p style="font-size:13px;color:#a9c2d7">Separato dal cronometro · verifica sempre la pista libera.</p><div style="display:flex;gap:12px;margin-top:12px"><button id="kd-stop" style="flex:1;background:#a82935;color:white;padding:18px;border:0;border-radius:10px;font-weight:bold">BLOCCA PARTENZE</button><button id="kd-go" style="flex:1;background:#18784d;color:white;padding:18px;border:0;border-radius:10px;font-weight:bold">DAI CONSENSO</button></div><p id="kd-permit"></p><p id="kd-diagnostic" style="color:#ffd84d;font-size:13px;overflow-wrap:anywhere"></p><small>Archivio locale</small>';
+  screen.innerHTML='<header style="display:flex;justify-content:space-between;align-items:center"><strong>KAIROS · FINISH</strong><button id="kd-manage" style="background:#245b9e;color:#fff;border:0;border-radius:9px;padding:12px;font-weight:700">PASSA A KAIROS APP</button></header><p id="kd-link" style="font-size:13px"></p><div style="background:#192941;border-radius:16px;padding:20px;text-align:center"><div id="kd-label" style="color:#ffd84d;font-weight:800">ATLETA IN PISTA</div><h2 id="kd-athlete">—</h2><div id="kd-time" style="font-size:clamp(48px,13vw,96px);font-weight:800;font-variant-numeric:tabular-nums">00:00.00</div></div><div style="background:#192941;border:1px solid #54d9fb;border-radius:12px;padding:16px;margin-top:14px"><small style="color:#54d9fb;font-weight:800">PROSSIMO A PARTIRE</small><h2 id="kd-next" style="margin:8px 0">—</h2><div id="kd-next-status" style="font-size:13px;color:#a9c2d7"></div></div><div style="background:#173a35;border-radius:12px;padding:16px;margin-top:14px"><small>ULTIMO ARRIVO</small><h2 id="kd-last">—</h2></div><h3>Classifica locale</h3><div id="kd-rank"></div><h3 style="margin-top:20px">CONSENSO PARTENZE</h3><p style="font-size:13px;color:#a9c2d7">Separato dal cronometro · verifica sempre la pista libera.</p><div style="display:flex;gap:12px;margin-top:12px"><button id="kd-stop" style="flex:1;background:#a82935;color:white;padding:18px;border:0;border-radius:10px;font-weight:bold">BLOCCA PARTENZE</button><button id="kd-go" style="flex:1;background:#18784d;color:white;padding:18px;border:0;border-radius:10px;font-weight:bold">DAI CONSENSO</button></div><p id="kd-permit"></p><button id="kd-countdown" type="button" style="width:100%;padding:14px;background:#192941;color:#fff;border:1px solid #54d9fb;border-radius:10px;font-weight:bold">COUNTDOWN START · —</button><p id="kd-diagnostic" style="color:#ffd84d;font-size:13px;overflow-wrap:anywhere"></p><small>Archivio locale</small>';
   document.body.appendChild(screen);
   screen.querySelector('#kd-manage').onclick=()=>{screen.hidden=true;};
+  screen.querySelector('#kd-countdown').onclick=()=>{screen.hidden=true;const input=document.getElementById('gap-input');if(input){const details=input.closest('details');if(details)details.open=true;input.scrollIntoView({block:'center'});}};
   const back=document.createElement('button');back.textContent='PASSA A KAIROS FINISH';back.style.cssText='position:fixed;bottom:8px;right:8px;z-index:99998;padding:12px;background:#ffd84d;color:#101b2d;border:0;border-radius:9px;font-weight:800';back.onclick=()=>{screen.hidden=false;renderDisplay();};document.body.appendChild(back);
   for(const [id,v] of [['kd-stop',0],['kd-go',1]])screen.querySelector('#'+id).onclick=()=>setPermit(v);
   setInterval(showTimer,30);
