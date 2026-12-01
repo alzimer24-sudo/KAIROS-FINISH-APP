@@ -45,7 +45,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   q('detail-title').textContent=menu.find(m=>m[0]===section)?.[2]||'KAIROS CLOUD';
   const training=trainingCard(),cloudBox=cloudSection();
   if(section==='training'||section==='cloud'){if(training){move(training);if(cloudBox)cloudBox.hidden=section!=='cloud';}else{const c=cardNew();c.textContent='Archivio non caricato. Ricarica l’app; i dati locali non sono stati eliminati.';c.appendChild(btn('RICARICA APP',()=>location.reload()));}}
-  if(section==='athletes'){move(settings);details.forEach((d,i)=>{d.hidden=i!==1;d.open=i===1;});}
+  if(section==='athletes'){const editor=by('cloud-roster-prep');if(editor){move(editor);window.KAIROS_PRESENTS_REFRESH?.();}else{move(settings);details.forEach((d,i)=>{d.hidden=i!==1;d.open=i===1;});}}
   if(section==='rank'){[last,rank,best,recent].forEach(move);}
   if(section==='compare')compare();
   if(section==='report')report();
@@ -56,7 +56,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  function finish(){restore();manager.hidden=true;race.hidden=false;}
  function refresh(){if(manager.hidden)return;const r=window.KAIROS_LOCAL.runs();q('athletes').textContent=window.KAIROS_LOCAL.roster().length;q('intrack').textContent=r.filter(x=>x.status==='RUNNING').length;q('arrivals').textContent=r.filter(x=>x.status==='FINISHED').length;const t=T.list().find(x=>x.active);q('training-name').textContent=t?t.name+' · '+t.date:'Nessun allenamento';q('go').disabled=by('kd-go').disabled;let j={};try{j=JSON.parse(localStorage.getItem('kairos.finish.cloud.journal.v1')||'{}');}catch(e){}const receipt=j[T.current()];q('cloud-state').textContent=receipt?.state==='published'?'PUBBLICATO · '+receipt.count+' risultati':receipt?.state==='pending'?'INVIO DA VERIFICARE · riprova identico':'Pubblicazione su conferma dell’allenatore.';}
  by('kd-manage').onclick=()=>{if(!by('kd-settings').hidden)by('kd-settings-close').click();open('home');};
- q('finish').onclick=finish;q('back').onclick=()=>open('home');q('gear').onclick=()=>open('settings');q('cloud-open').onclick=()=>open('cloud');q('stop').onclick=()=>by('kd-stop').click();q('go').onclick=()=>by('kd-go').click();
+ q('finish').onclick=finish;q('back').onclick=()=>open('home');q('gear').onclick=()=>open('settings');q('cloud-open').onclick=()=>open('cloud');window.KAIROS_OPEN_CLOUD=()=>open('cloud');q('stop').onclick=()=>by('kd-stop').click();q('go').onclick=()=>by('kd-go').click();
  by('kd-export-backup')?.addEventListener('click',()=>T.exportCsv());
  document.querySelectorAll('a[href^="/analisi.html"]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();const href=a.getAttribute('href');open(href.includes('confronto')?'compare':href.includes('daily-report')?'report':'rank');}));
  document.querySelectorAll('a[href="/start.html"]').forEach(a=>{a.hidden=true;});
