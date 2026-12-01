@@ -335,7 +335,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:6px 16px 24px
  </section>
  <section id="impostazioni" class="finish-card finish-settings"><div class="finish-card-head"><div><div class="section-overline">PREPARAZIONE</div><h2>Impostazioni e lista atleti</h2></div><a href="/start.html" class="section-link">VAI A START ›</a></div>
   <details class="finish-details"><summary>Modalità allenamento / gara <span>▾</span></summary><div class="details-content"><div class="form-row"><select id="mode-select" aria-label="Modalità sessione"><option value="training">Allenamento</option><option value="race">Gara</option></select><button id="mode-button" class="blue">APPLICA</button></div><p class="small">Modalità condivisa con la postazione Start. <span id="mode-label">Allenamento</span></p></div></details>
-  <details class="finish-details"><summary>Lista atleti e countdown Start <span>▾</span></summary><div class="details-content"><div class="setup-countdown"><label for="gap-input"><strong>DURATA COUNTDOWN START</strong><br><span class="small">Da 6 a 300 secondi. Attiva STOP prima di modificare; i secondi di sicurezza restano invariati.</span></label><div class="form-row"><input id="gap-input" type="number" inputmode="numeric" min="6" max="300" step="1" value="15"><button id="gap-save" class="blue">SALVA SECONDI</button></div><div class="presets"><button type="button" class="ghost" data-gap-preset="15">15 s</button><button type="button" class="ghost" data-gap-preset="30">30 s</button><button type="button" class="ghost" data-gap-preset="45">45 s</button><button type="button" class="ghost" data-gap-preset="60">60 s</button></div><p id="gap-hardware-status" class="small" role="status">Attesa lettura Heltec</p></div><div class="row"><b>LISTA CONDIVISA</b><a href="#" id="export-roster" class="section-link">ESPORTA CSV ↓</a></div><div id="roster-list" class="roster-list"></div><div class="form-row"><button id="add-athlete" class="dark">+ ATLETA</button><button id="remove-athlete" class="ghost">− ATLETA</button><label class="file-upload">IMPORTA CSV <input id="import-csv" type="file" accept=".csv,text/csv"></label></div><p class="small">CSV: pettorale,nome,categoria. Prepara qui la lista prima dell'allenamento.</p></div></details>
+  <details class="finish-details"><summary>Lista atleti e countdown Start <span>▾</span></summary><div class="details-content"><div class="setup-countdown"><label for="gap-input"><strong>DURATA COUNTDOWN START</strong><br><span class="small">Da 6 a 300 secondi. Attiva STOP prima di modificare; i secondi di sicurezza restano invariati.</span></label><div class="form-row"><input id="gap-input" type="number" inputmode="numeric" min="6" max="300" step="1" value="15"><button id="gap-save" class="blue">SALVA SECONDI</button></div><div class="presets"><button type="button" class="ghost" data-gap-preset="15">15 s</button><button type="button" class="ghost" data-gap-preset="30">30 s</button><button type="button" class="ghost" data-gap-preset="45">45 s</button><button type="button" class="ghost" data-gap-preset="60">60 s</button></div><p id="gap-hardware-status" class="small" role="status">Attesa lettura Heltec</p></div><div class="row"><b>LISTA CONDIVISA</b><a href="#" id="export-roster" class="section-link">ESPORTA CSV ↓</a></div><div id="cloud-roster-prep" class="setup-countdown"></div><div id="roster-list" class="roster-list"></div><div class="form-row"><button id="add-athlete" class="dark">+ ATLETA</button><button id="remove-athlete" class="ghost">− ATLETA</button><label class="file-upload">IMPORTA CSV <input id="import-csv" type="file" accept=".csv,text/csv"></label></div><p class="small">CSV: pettorale,nome,categoria. Prepara qui la lista prima dell'allenamento.</p></div></details>
   <details class="finish-details"><summary>Backup e fine giornata <span>▾</span></summary><div class="details-content"><p>Esporta una copia di sicurezza della giornata. Per pubblicare nel Cloud, usa la sezione KAIROS CLOUD dell’archivio allenamenti con Internet e un account autorizzato.</p><div class="form-row"><button id="kd-export-backup" type="button" class="dark">ESPORTA ARCHIVIO CSV ↓</button><a class="file-upload" href="/analisi.html#daily-report-panel">REPORT E METEO ›</a></div></div></details>
   <details class="finish-details finish-danger"><summary>Operazioni avanzate <span>▾</span></summary><div class="details-content"><p class="small">Attenzione: eliminare i risultati richiede conferma esplicita.</p><button id="reset-button" class="danger">AZZERA TUTTI I RISULTATI</button></div></details>
  </section>
@@ -454,6 +454,13 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
    trainings.push(t);return loadTraining(t.id);
   },
   select:loadTraining,
+  async saveCloudRoster(list){
+   if(!REAL||!safeChange())return false;
+   const response=await window.fetch('/api/roster',{method:'POST',body:JSON.stringify({roster:list})});
+   if(!response.ok){const d=await response.json();throw Error(d.error||'Lista non salvata');}
+   if(!archiveSave())throw Error('Archivio locale non salvato. Verifica la memoria del dispositivo.');
+   return true;
+  },
   reportSnapshot(id){
    const t=trainings.find(t=>t.id===id);if(!t)return null;
    return JSON.parse(JSON.stringify({id:t.id,name:t.name,date:t.date,runs:t.id===activeTrainingId?demo.runs:t.runs,roster:t.id===activeTrainingId?demo.roster:t.roster}));
@@ -469,7 +476,10 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
    if(!archiveSave())throw new Error('Archivio locale non salvato.');
    const t=trainings.find(t=>t.id===id);
    const rows=prepareCloudRows(t);
-   return {id:t.id,title:t.name,date:t.date,results:rows.slice(1).map(r=>({local_run_id:r[4],bib:r[5],athlete_name:r[6],category:r[7],run_number:r[8],status:r[9],elapsed_us:r[10]===''?null:r[10]}))};
+   const runs=new Map(t.runs.map(r=>[r.id,r]));
+   const groups=[...new Set(t.runs.filter(r=>r.status!=='CANCELLED'&&r.cloud_athlete_id).map(r=>r.cloud_group_id))];
+   if(groups.length>1||groups.some(g=>!g))throw Error('Atleti collegati a gruppi diversi: verifica l’allenamento.');
+   return {id:t.id,title:t.name,date:t.date,group:groups[0]||null,results:rows.slice(1).map(r=>({local_run_id:r[4],bib:r[5],athlete_name:r[6],category:r[7],run_number:r[8],status:r[9],elapsed_us:r[10]===''?null:r[10],cloud_athlete_id:runs.get(r[4])?.cloud_athlete_id||null}))};
   },
   exportCloudPacket(id){
    if(!REAL||!safeChange())return false;
@@ -500,7 +510,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
    const athlete=matches.length===1?matches[0]:null;
    if(!athlete||demo.runs.some(r=>r.status==='RUNNING'))return null;
    const run_no=1+demo.runs.filter(r=>r.bib===athlete.bib&&r.status!=='CANCELLED').reduce((m,r)=>Math.max(m,r.run_no),0);
-   const run={id:'heltec-'+Date.now()+'-'+athlete.bib,bib:athlete.bib,name:athlete.name,cat:athlete.cat,run_no,status:'RUNNING',start_ms:timestampMs,finish_ms:null,elapsed_ms:null,early_start:false,source:'HELTEC_CANDIDATE'};
+   const run={id:'heltec-'+Date.now()+'-'+athlete.bib,bib:athlete.bib,name:athlete.name,cat:athlete.cat,cloud_athlete_id:athlete.cloud_athlete_id||null,cloud_group_id:athlete.cloud_group_id||null,run_no,status:'RUNNING',start_ms:timestampMs,finish_ms:null,elapsed_ms:null,early_start:false,source:'HELTEC_CANDIDATE'};
    demo.runs.push(run);demo.revision++;persist();return run;
   }
  };
@@ -539,7 +549,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
      const r=demo.runs.find(r=>r.id===body.run_id);
      if(r){r.status='RUNNING';r.finish_ms=null;r.elapsed_ms=null;}else error='Prova non trovata';
    } else if(path==='/api/roster'){
-     const list=body.roster,seen=new Set(),historical=new Map();
+     let list=body.roster;const seen=new Set(),historical=new Map();
       for(const r of demo.runs){
         if(!historical.has(Number(r.bib)))historical.set(Number(r.bib),new Set());
         historical.get(Number(r.bib)).add(String(r.name||'').trim().toLowerCase());
@@ -547,13 +557,20 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
       if(!Array.isArray(list))error='Lista atleti non valida';
       else if(demo.runs.some(r=>r.status==='RUNNING')||(REAL&&window.KAIROS_HELTEC&&(window.KAIROS_HELTEC.state===1||window.KAIROS_HELTEC.ready)))error='Attendi la conclusione della prova prima di modificare la lista';
       else{
+        const oldRoster=demo.roster;const usedIds=new Set(),groups=new Set(demo.runs.filter(r=>r.status!=='CANCELLED'&&r.cloud_athlete_id).map(r=>r.cloud_group_id));
+        // A CSV with the same bib and name preserves an existing explicit association, never guesses a new one.
+        list=list.map(a=>{if(!a)return a;const old=oldRoster.find(x=>x.bib===a.bib&&String(x.name).trim().toLowerCase()===String(a.name).trim().toLowerCase());return a.cloud_athlete_id||!old?.cloud_athlete_id?a:{...a,cloud_athlete_id:old.cloud_athlete_id,cloud_group_id:old.cloud_group_id};});
         for(const a of list){
           if(!a||!Number.isInteger(a.bib)||a.bib<1||a.bib>99999||typeof a.name!=='string'||!a.name.trim()){error='Pettorale o nome non valido';break;}
           if(seen.has(a.bib)){error='Pettorale #'+a.bib+' già presente. Ogni pettorale deve essere univoco.';break;}
           seen.add(a.bib);
+          if(a.cloud_athlete_id){if(!a.cloud_group_id||usedIds.has(a.cloud_athlete_id)){error='Identità Cloud duplicata o gruppo mancante.';break;}usedIds.add(a.cloud_athlete_id);groups.add(a.cloud_group_id);}
+          const linked=demo.runs.filter(r=>r.status!=='CANCELLED'&&r.cloud_athlete_id&&(Number(r.bib)===a.bib||r.cloud_athlete_id===a.cloud_athlete_id));
+          if(linked.some(r=>r.cloud_athlete_id!==a.cloud_athlete_id||r.cloud_group_id!==a.cloud_group_id||Number(r.bib)!==a.bib)){error='Non modificare l’identità o il pettorale di un atleta che ha già corso in questo allenamento.';break;}
           const names=historical.get(a.bib);
           if(names&&(!names.has(a.name.trim().toLowerCase())||names.size>1)){error='Pettorale #'+a.bib+' già utilizzato nei risultati di questo allenamento. Usa un altro numero o un nuovo allenamento.';break;}
         }
+        if(!error&&groups.size>1)error='Usa un unico gruppo Cloud per allenamento. Crea un nuovo allenamento per un altro gruppo.';
         if(!error){demo.roster=list;if(!REAL)demo.min_start_gap_sec=body.countdown_sec;}
       }
    } else if(path==='/api/start_gap'){demo.min_start_gap_sec=body.seconds;
@@ -1217,5 +1234,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 </script>
 <script src="./heltec-live.js"></script>
 <script src="./cloud-sync.js"></script>
+<script src="./cloud-roster.js"></script>
 <script src="./finish-race.js"></script>
 </body></html>
