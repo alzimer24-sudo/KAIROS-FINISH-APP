@@ -424,6 +424,22 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   persist();
   return true;
  }
+ function prepareCloudRows(t){
+   if(!t||!t.id||!t.name||!t.date||!Array.isArray(t.runs))throw new Error('Allenamento non valido.');
+   if(t.runs.some(r=>r.status==='RUNNING'))throw new Error('Concludi la prova in corso prima di preparare il pacchetto.');
+   const rows=[['schema_version','local_session_id','session_title','started_on','local_run_id','bib','athlete_name','category','run_number','status','elapsed_us','timing_source','timing_verified']];
+   const keys=new Set();
+   for(const r of t.runs){
+    if(r.status==='CANCELLED')continue;
+    if(!['FINISHED','DNF','DSQ','DNS'].includes(r.status))throw new Error('Stato non riconosciuto: '+r.status);
+    if(!r.id||!Number.isInteger(r.bib)||r.bib<1||r.bib>99999||!Number.isInteger(r.run_no)||r.run_no<1||r.run_no>100||!String(r.name||'').trim()||String(r.name).length>140)throw new Error('Dati incompleti: pettorale '+r.bib+'.');
+    const key=r.bib+':'+r.run_no;if(keys.has(key))throw new Error('Risultati duplicati: pettorale '+r.bib+', manche '+r.run_no+'.');keys.add(key);
+    if(r.status==='FINISHED'&&(!Number.isSafeInteger(r.elapsed_us)||r.elapsed_us<=0||r.elapsed_us>3600000000||r.source!=='HELTEC_FINISH_CANDIDATE'))throw new Error('Tempo originale Heltec non disponibile per pettorale '+r.bib+', manche '+r.run_no+'. Verificare il risultato; nessun tempo ricostruito.');
+    rows.push([1,t.id,t.name,t.date,r.id,r.bib,r.name,r.cat||'',r.run_no,r.status,r.status==='FINISHED'?r.elapsed_us:'',r.source||'LOCAL_STATUS',r.status==='FINISHED'&&r.verified===true?'true':'false']);
+   }
+   if(rows.length===1)throw new Error('Nessun risultato concluso da preparare.');
+   return rows;
+ }
  window.KAIROS_TRAININGS={
   list:()=>trainings.map(t=>({id:t.id,name:t.name,date:t.date,count:t.runs.length,active:t.id===activeTrainingId})),
   current:()=>activeTrainingId,
@@ -438,6 +454,15 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
    trainings.push(t);return loadTraining(t.id);
   },
   select:loadTraining,
+  exportCloudPacket(id){
+   if(!REAL||!safeChange())return false;
+   if(!archiveSave()){alert('Archivio non salvato. Nessun pacchetto preparato.');return false;}
+   try{
+    const rows=prepareCloudRows(trainings.find(t=>t.id===id));
+    saveCsv('kairos_cloud_'+id+'.csv',rows);
+    return true;
+   }catch(e){alert(e.message);return false;}
+  },
   exportCsv(){
    archiveSave();
    const rows=[['session_id','allenamento','data','pettorale','atleta','categoria','manche','stato','tempo_secondi','origine','verificato']];
@@ -526,13 +551,14 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
    const area=document.querySelector('.finish-kpis');
    if(area){
     const box=document.createElement('section');box.className='finish-card';
-    box.innerHTML='<div class="finish-card-head"><h2>📁 ALLENAMENTI OFFLINE</h2><span class="small">Archivio sul tablet · nessun invio CLOUD</span></div>'+
+    box.innerHTML='<div class="finish-card-head"><h2>📁 ALLENAMENTI OFFLINE</h2><span class="small">Archivio sul tablet · Cloud non collegato</span></div>'+
      '<p class="small">Crea un allenamento per ogni giornata o gruppo. Cambiando allenamento, lo storico resta salvato sul dispositivo.</p>'+
      '<div class="form-row"><select id="training-select" aria-label="Allenamento attivo"></select><button class="blue" id="training-open" type="button">APRI</button></div>'+
      '<div class="form-row"><input id="training-name" maxlength="120" placeholder="Nome nuovo allenamento" aria-label="Nome allenamento">'+
      '<input type="date" id="training-date" aria-label="Data allenamento"><button class="primary" id="training-create" type="button">+ CREA ALLENAMENTO</button></div>'+
      '<p id="training-active" class="small" role="status"></p><button id="training-export" type="button" class="dark">ESPORTA ARCHIVIO ALLENAMENTI CSV</button>'+
-     '<p class="small">I risultati non vengono eliminati alla creazione di un nuovo allenamento. Conserva una copia CSV di sicurezza.</p>';
+     '<p class="small">I risultati non vengono eliminati alla creazione di un nuovo allenamento. Conserva una copia CSV di sicurezza.</p>'+
+     '<div class="setup-countdown"><h3>KAIROS CLOUD</h3><p class="small">Preparazione locale del pacchetto per l’allenamento selezionato. Identificativi stabili e tempi Heltec originali in microsecondi. Nessun invio o pubblicazione automatica.</p><button id="training-cloud-packet" class="blue" type="button">PREPARA PACCHETTO CLOUD</button><p class="small">Collegamento al database da configurare e verificare. Conserva il file in modo sicuro.</p></div>';
     area.before(box);
     const select=box.querySelector('#training-select'),date=box.querySelector('#training-date'),name=box.querySelector('#training-name');
     date.value=localDate();
@@ -549,6 +575,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     box.querySelector('#training-open').onclick=()=>{if(window.KAIROS_TRAININGS.select(select.value)){refreshTraining();location.reload();}};
     box.querySelector('#training-create').onclick=()=>{if(window.KAIROS_TRAININGS.create(name.value,date.value)){refreshTraining();location.reload();}};
     box.querySelector('#training-export').onclick=()=>window.KAIROS_TRAININGS.exportCsv();
+    box.querySelector('#training-cloud-packet').onclick=()=>window.KAIROS_TRAININGS.exportCloudPacket(select.value);
     refreshTraining();
    }
   }
