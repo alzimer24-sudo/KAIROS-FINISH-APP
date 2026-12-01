@@ -10,13 +10,14 @@ import { createClient } from '@supabase/supabase-js';
 import type { Session } from '@supabase/supabase-js';
 import { configured, supabase } from './supabase';
 import AdminGroups from './AdminGroups';
+import GroupManagement from './GroupManagement';
 import Analysis from './Analysis';
 type Tab='home'|'search'|'ranking'|'compare'|'profile';
 const tabs:{id:Tab;icon:string;label:string}[]=[{id:'home',icon:'⌂',label:'Home'},{id:'search',icon:'⌕',label:'Ricerca'},{id:'ranking',icon:'🏆',label:'Classifiche'},{id:'compare',icon:'▥',label:'Confronti'},{id:'profile',icon:'◎',label:'Profilo'}];
 
 type PersonalAthlete = {id:string;organization_id:string;display_name:string;category:string;active:boolean};
 type PersonalResult = Result & {session_id:string;athlete_id:string;organization_id:string};
-type Group = { id:string; name:string; organization_id:string };
+type Group = { id:string; name:string; organization_id:string; archived_at?:string|null };
 type Training = { id:string; group_id:string; title:string; started_on:string; discipline:string|null };
 type Result = { id:string; bib:number; athlete_name:string; category:string; run_number:number; elapsed_us:number|null; status:string; timing_verified:boolean };
 const BG='#06111d', PANEL='#0b253b', BORDER='#215277', WHITE='#f1f7fb', MUTED='#a9c2d7', CYAN='#54d9fb', GREEN='#4cf07b';
@@ -291,6 +292,8 @@ export default function App(){
   const [training,setTraining]=useState<Training|null>(null);
   const [refresher,setRefresher]=useState(0);
   const [adminOpen,setAdminOpen]=useState(false);
+  const [manageGroup,setManageGroup]=useState<Group|null>(null);
+  const [staffGroups,setStaffGroups]=useState<string[]>([]);
   const [tab,setTab]=useState<Tab>('home');
   useEffect(()=>{setTab('home');},[session?.user.id]);
   const [invitationOpen,setInvitationOpen]=useState(false);
@@ -299,7 +302,7 @@ export default function App(){
   useEffect(()=>{
     let mounted=true;
     supabase.auth.getSession().then(({data})=>{if(mounted){setSession(data.session);setReady(true);}}).catch(()=>{if(mounted)setReady(true);});
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,s)=>{if(mounted){setSession(s);setError('');setGroup(null);setTraining(null);setGroups([]);setTrainings([]);setResults([]);setAdminOpen(false);if(!s)setInvitationOpen(false);}});
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,s)=>{if(mounted){setSession(s);setError('');setGroup(null);setTraining(null);setGroups([]);setTrainings([]);setResults([]);setAdminOpen(false);setManageGroup(null);setStaffGroups([]);if(!s)setInvitationOpen(false);}});
     return ()=>{mounted=false;subscription.unsubscribe();};
   },[]);
 
@@ -348,10 +351,10 @@ export default function App(){
   const loadGroups=useCallback(async()=>{
     if(!session)return;
     setLoading(true);setError('');
-    const r=await supabase.from('kairos_groups').select('id,name,organization_id').order('name',{ascending:true});
+    const r=await supabase.from('kairos_groups').select('id,name,organization_id,archived_at').order('name',{ascending:true});
     setLoading(false);
     if(r.error)setError('Impossibile caricare i gruppi autorizzati: '+r.error.message);
-    else setGroups(r.data||[]);
+    else {const items=r.data||[];setGroups(items);const checks=await Promise.all(items.map(async g=>({id:g.id,allowed:(await supabase.rpc('kairos_is_group_staff',{p_group:g.id})).data===true})));setStaffGroups(checks.filter(x=>x.allowed).map(x=>x.id));}
   },[session?.user.id,refresher]);
   const loadTrainings=useCallback(async(selected:Group)=>{
     setLoading(true);setError('');
@@ -455,7 +458,7 @@ export default function App(){
         {error?<Text style={styles.error}>{error}</Text>:null}
         <Text style={styles.footer}>Non è prevista l’iscrizione libera: il responsabile autorizza personalmente ogni account.</Text>
       </ScrollView>
-    </KeyboardAvoidingView>:invitationOpen?<AcceptInvitation key={session.user.id} email={session.user.email||''} onBack={()=>setInvitationOpen(false)} onAccepted={()=>{setInvitationOpen(false);setTab('home');setGroup(null);setTraining(null);setRefresher(n=>n+1);}}/>:adminOpen?<AdminGroups userId={session.user.id} onBack={()=>{setAdminOpen(false);setRefresher(n=>n+1);}} onChanged={()=>setRefresher(n=>n+1)}/>:<View style={{flex:1}}>
+    </KeyboardAvoidingView>:invitationOpen?<AcceptInvitation key={session.user.id} email={session.user.email||''} onBack={()=>setInvitationOpen(false)} onAccepted={()=>{setInvitationOpen(false);setTab('home');setGroup(null);setTraining(null);setRefresher(n=>n+1);}}/>:manageGroup?<GroupManagement groupId={manageGroup.id} onBack={()=>{setManageGroup(null);void loadGroups();}} onDeleted={()=>{setManageGroup(null);setGroup(null);setTraining(null);setRefresher(n=>n+1);void loadGroups();}}/>:adminOpen?<AdminGroups userId={session.user.id} onBack={()=>{setAdminOpen(false);setRefresher(n=>n+1);}} onChanged={()=>setRefresher(n=>n+1)}/>:<View style={{flex:1}}>
       <View style={styles.account}>
         <Text style={{color:MUTED,flex:1,fontSize:12}} numberOfLines={1}>{session.user.email}</Text>
         <Pressable onPress={()=>void signOut()} disabled={busy}><Text style={{color:CYAN,fontWeight:'700'}}>Esci</Text></Pressable>
@@ -494,9 +497,9 @@ export default function App(){
           {personalAthletes.map(a=><Pressable key={a.organization_id+':'+a.id} style={styles.card} onPress={()=>setPersonalAthlete(a)}><Text style={styles.cardTitle}>{a.display_name}</Text><Text style={styles.cardHint}>{a.category||'Atleta'} · {a.active?'Accesso attivo':'Atleta non attivo'}</Text><Text style={styles.cardHint}>Apri risultati personali ›</Text></Pressable>)}
         </>:null}
           {groups.length>0||(!personalAthletes.length&&personalReady)?<><Text style={styles.title}>I tuoi gruppi</Text><Text style={styles.description}>Visualizzi esclusivamente i gruppi per i quali hai un'autorizzazione attiva.</Text></>:null}
-          {groups.map(g=><Pressable key={g.id} style={styles.card} onPress={()=>selectGroup(g)}><Text style={styles.cardTitle}>👥 {g.name}</Text><Text style={styles.cardHint}>Apri allenamenti e classifiche  ›</Text></Pressable>)}
+          {groups.map(g=><Pressable key={g.id} style={styles.card} onPress={()=>selectGroup(g)}><Text style={styles.cardTitle}>👥 {g.name}{g.archived_at?' · ARCHIVIATO':''}</Text><Text style={styles.cardHint}>Apri allenamenti e classifiche  ›</Text></Pressable>)}
           {!groups.length&&!loading&&personalReady&&!personalAthletes.length?<Text style={styles.notice}>Nessuna scheda o gruppo autorizzato. Apri Profilo per accettare un invito.</Text>:null}
-        </>:!training?<><Text style={styles.title}>{group.name}</Text><Text style={styles.description}>Allenamenti del gruppo selezionato.</Text>
+        </>:!training?<><Text style={styles.title}>{group.name}</Text><Text style={styles.description}>{group.archived_at?'Gruppo archiviato · storico conservato.':'Allenamenti del gruppo selezionato.'}</Text>{staffGroups.includes(group.id)?<Button label="MODIFICA / ARCHIVIA / ELIMINA GRUPPO" onPress={()=>setManageGroup(group)}/>:null}
           {trainings.map(t=><Pressable key={t.id} style={styles.card} onPress={()=>selectTraining(t)}><Text style={styles.cardTitle}>{t.title}</Text><Text style={styles.cardHint}>{t.started_on}{t.discipline?' · '+t.discipline:''}</Text><Text style={styles.cardHint}>Consulta risultati ›</Text></Pressable>)}
           {!trainings.length&&!loading?<Text style={styles.notice}>Nessun allenamento ancora pubblicato.</Text>:null}
         </>:<><Text style={styles.title}>{training.title}</Text><Text style={styles.description}>{training.started_on} · {group.name}</Text>

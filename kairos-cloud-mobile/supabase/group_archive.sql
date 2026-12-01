@@ -1,4 +1,4 @@
--- Group lifecycle. No groups, results or memberships are deleted.
+-- Group lifecycle. Deletion allowed only before any session exists.
 begin;
 alter table public.kairos_groups add column if not exists archived_at timestamptz;
 create or replace function public.kairos_update_group(p_group uuid,p_name text,p_archived boolean)
@@ -7,6 +7,9 @@ as $$
 declare org uuid; old_archived timestamptz; clean_name text:=btrim(p_name);
 begin
  if auth.uid() is null then raise exception 'Non autorizzato' using errcode='42501'; end if;
+ select g.organization_id into org from public.kairos_groups g where g.id=p_group;
+ if org is null or not public.kairos_is_group_staff(p_group) then raise exception 'Non autorizzato' using errcode='42501'; end if;
+ perform 1 from public.kairos_organizations o where o.id=org for update;
  select g.organization_id,g.archived_at into org,old_archived from public.kairos_groups g where g.id=p_group for update;
  -- Owners/admins retain club-wide management; coaches only assigned groups.
  if org is null or not public.kairos_is_group_staff(p_group) then raise exception 'Non autorizzato' using errcode='42501'; end if;
@@ -78,4 +81,73 @@ drop trigger if exists kairos_archived_athlete_guard on public.kairos_group_athl
 create trigger kairos_archived_athlete_guard before insert or update on public.kairos_group_athletes for each row execute function kairos_auth.guard_archived_group_writes();
 drop trigger if exists kairos_archived_invite_guard on public.kairos_invitations;
 create trigger kairos_archived_invite_guard before insert or update of accepted_at on public.kairos_invitations for each row execute function kairos_auth.guard_archived_group_writes();
+
+-- Independent delete guard: never cascade-delete sessions even outside the app.
+create or replace function kairos_auth.guard_group_delete()
+returns trigger language plpgsql security definer set search_path=''
+as $
+begin
+ if exists(select 1 from public.kairos_sessions s where s.group_id=old.id) then
+  raise exception 'Gruppo con allenamenti registrati: archivialo invece di eliminarlo' using errcode='55000';
+ end if;
+ return old;
+end;
+$;
+revoke all on function kairos_auth.guard_group_delete() from public,anon,authenticated;
+drop trigger if exists kairos_group_delete_guard on public.kairos_groups;
+create trigger kairos_group_delete_guard before delete on public.kairos_groups for each row execute function kairos_auth.guard_group_delete();
+
+create or replace function public.kairos_delete_empty_group(p_group uuid)
+returns void language plpgsql security definer set search_path=''
+as $
+declare org uuid;
+begin
+ if auth.uid() is null or not public.kairos_is_group_staff(p_group) then raise exception 'Non autorizzato' using errcode='42501'; end if;
+ select organization_id into org from public.kairos_groups where id=p_group;
+ perform 1 from public.kairos_organizations where id=org for update;
+ perform 1 from public.kairos_groups where id=p_group for update;
+ if not found or not public.kairos_is_group_staff(p_group) then raise exception 'Non autorizzato' using errcode='42501'; end if;
+ delete from public.kairos_groups where id=p_group;
+end;
+$;
+revoke all on function public.kairos_delete_empty_group(uuid) from public,anon;
+grant execute on function public.kairos_delete_empty_group(uuid) to authenticated;
+
+-- The coach sees only authorized groups and the limited club directory required for membership.
+create or replace function public.kairos_group_management(p_group uuid)
+returns jsonb language plpgsql stable security definer set search_path=''
+as $
+declare org uuid; out jsonb;
+begin
+ if auth.uid() is null or not public.kairos_is_group_staff(p_group) then raise exception 'Non autorizzato' using errcode='42501'; end if;
+ select organization_id into org from public.kairos_groups where id=p_group;
+ select jsonb_build_object('id',g.id,'name',g.name,'archived_at',g.archived_at,
+  'sessions',(select count(*) from public.kairos_sessions s where s.group_id=g.id),
+  'athletes',coalesce((select jsonb_agg(jsonb_build_object('id',a.id,'name',a.display_name,'category',a.category,'active',a.active,'member',exists(select 1 from public.kairos_group_athletes ga where ga.organization_id=org and ga.group_id=p_group and ga.athlete_id=a.id)) order by a.display_name) from public.kairos_athletes a where a.organization_id=org),'[]'::jsonb))
+ into out from public.kairos_groups g where g.id=p_group;
+ return out;
+end;
+$;
+revoke all on function public.kairos_group_management(uuid) from public,anon;
+grant execute on function public.kairos_group_management(uuid) to authenticated;
+
+create or replace function public.kairos_set_group_athlete(p_group uuid,p_athlete uuid,p_member boolean)
+returns void language plpgsql security definer set search_path=''
+as $
+declare org uuid;
+begin
+ if auth.uid() is null or not public.kairos_is_group_staff(p_group) then raise exception 'Non autorizzato' using errcode='42501'; end if;
+ select organization_id into org from public.kairos_groups where id=p_group;
+ perform 1 from public.kairos_organizations where id=org for update;
+ perform 1 from public.kairos_groups where id=p_group for update;
+ if not found or not public.kairos_is_group_staff(p_group) then raise exception 'Non autorizzato' using errcode='42501'; end if;
+ if p_member is null or not exists(select 1 from public.kairos_athletes a where a.organization_id=org and a.id=p_athlete and (not p_member or a.active)) then raise exception 'Atleta non valido per questo sci club'; end if;
+ perform kairos_auth.require_open_group(p_group);
+ if p_member then insert into public.kairos_group_athletes(organization_id,group_id,athlete_id) values(org,p_group,p_athlete) on conflict do nothing;
+ else delete from public.kairos_group_athletes where organization_id=org and group_id=p_group and athlete_id=p_athlete;
+ end if;
+end;
+$;
+revoke all on function public.kairos_set_group_athlete(uuid,uuid,boolean) from public,anon;
+grant execute on function public.kairos_set_group_athlete(uuid,uuid,boolean) to authenticated;
 commit;
