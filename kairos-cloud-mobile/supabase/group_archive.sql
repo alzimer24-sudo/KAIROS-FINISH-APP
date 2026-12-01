@@ -85,21 +85,21 @@ create trigger kairos_archived_invite_guard before insert or update of accepted_
 -- Independent delete guard: never cascade-delete sessions even outside the app.
 create or replace function kairos_auth.guard_group_delete()
 returns trigger language plpgsql security definer set search_path=''
-as $
+as $body$
 begin
  if exists(select 1 from public.kairos_sessions s where s.group_id=old.id) then
   raise exception 'Gruppo con allenamenti registrati: archivialo invece di eliminarlo' using errcode='55000';
  end if;
  return old;
 end;
-$;
+$body$;
 revoke all on function kairos_auth.guard_group_delete() from public,anon,authenticated;
 drop trigger if exists kairos_group_delete_guard on public.kairos_groups;
 create trigger kairos_group_delete_guard before delete on public.kairos_groups for each row execute function kairos_auth.guard_group_delete();
 
 create or replace function public.kairos_delete_empty_group(p_group uuid)
 returns void language plpgsql security definer set search_path=''
-as $
+as $body$
 declare org uuid;
 begin
  if auth.uid() is null or not public.kairos_is_group_staff(p_group) then raise exception 'Non autorizzato' using errcode='42501'; end if;
@@ -109,14 +109,14 @@ begin
  if not found or not public.kairos_is_group_staff(p_group) then raise exception 'Non autorizzato' using errcode='42501'; end if;
  delete from public.kairos_groups where id=p_group;
 end;
-$;
+$body$;
 revoke all on function public.kairos_delete_empty_group(uuid) from public,anon;
 grant execute on function public.kairos_delete_empty_group(uuid) to authenticated;
 
 -- The coach sees only authorized groups and the limited club directory required for membership.
 create or replace function public.kairos_group_management(p_group uuid)
 returns jsonb language plpgsql stable security definer set search_path=''
-as $
+as $body$
 declare org uuid; out jsonb;
 begin
  if auth.uid() is null or not public.kairos_is_group_staff(p_group) then raise exception 'Non autorizzato' using errcode='42501'; end if;
@@ -127,13 +127,13 @@ begin
  into out from public.kairos_groups g where g.id=p_group;
  return out;
 end;
-$;
+$body$;
 revoke all on function public.kairos_group_management(uuid) from public,anon;
 grant execute on function public.kairos_group_management(uuid) to authenticated;
 
 create or replace function public.kairos_set_group_athlete(p_group uuid,p_athlete uuid,p_member boolean)
 returns void language plpgsql security definer set search_path=''
-as $
+as $body$
 declare org uuid;
 begin
  if auth.uid() is null or not public.kairos_is_group_staff(p_group) then raise exception 'Non autorizzato' using errcode='42501'; end if;
@@ -147,7 +147,7 @@ begin
  else delete from public.kairos_group_athletes where organization_id=org and group_id=p_group and athlete_id=p_athlete;
  end if;
 end;
-$;
+$body$;
 revoke all on function public.kairos_set_group_athlete(uuid,uuid,boolean) from public,anon;
 grant execute on function public.kairos_set_group_athlete(uuid,uuid,boolean) to authenticated;
 commit;
