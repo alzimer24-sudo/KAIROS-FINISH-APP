@@ -17,7 +17,7 @@ const buildPayload=(s,group,discipline,mappings)=>{
  }
  return {p_group:group,p_local_id:s.id,p_title:s.title,p_date:s.date,p_discipline:discipline||null,p_results:s.results.map(r=>({...r,athlete_id:mappings[String(r.bib)]})).sort((a,b)=>a.bib-b.bib||a.run_number-b.run_number||a.local_run_id.localeCompare(b.local_run_id))};
 };
-window.addEventListener('DOMContentLoaded',()=>{
+document.addEventListener('DOMContentLoaded',()=>{
  const root=document.getElementById('kairos-cloud-panel');
  if(!root||!window.AndroidCloud)return;
  const training=document.getElementById('training-select');

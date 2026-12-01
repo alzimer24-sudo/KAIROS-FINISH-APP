@@ -563,11 +563,11 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
    if(!error && !['/api/state','/api/heartbeat'].includes(path)){demo.revision++;persist();}
    return new Response(JSON.stringify(error?{error}:(path==='/api/state'?snap():{state:snap()})),{status:error?409:200,headers:{'Content-Type':'application/json'}});
  };
- window.addEventListener('DOMContentLoaded',()=>{
+ document.addEventListener('DOMContentLoaded',()=>{
   if(REAL){
    const area=document.querySelector('.finish-kpis');
    if(area){
-    const box=document.createElement('section');box.className='finish-card';
+    const box=document.createElement('section');box.id='kairos-training-card';box.className='finish-card';
     box.innerHTML='<div class="finish-card-head"><h2>📁 ALLENAMENTI OFFLINE</h2><span class="small">Archivio sul tablet · pubblicazione Cloud su conferma</span></div>'+
      '<p class="small">Crea un allenamento per ogni giornata o gruppo. Cambiando allenamento, lo storico resta salvato sul dispositivo.</p>'+
      '<div class="form-row"><select id="training-select" aria-label="Allenamento attivo"></select><button class="blue" id="training-open" type="button">APRI</button></div>'+
@@ -589,8 +589,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
      const t=window.KAIROS_TRAININGS.list().find(t=>t.active);
      box.querySelector('#training-active').textContent=t?'Allenamento attivo: '+t.name+' · '+t.date:'Nessun allenamento';
     }
-    box.querySelector('#training-open').onclick=()=>{if(window.KAIROS_TRAININGS.select(select.value)){refreshTraining();location.reload();}};
-    box.querySelector('#training-create').onclick=()=>{if(window.KAIROS_TRAININGS.create(name.value,date.value)){refreshTraining();location.reload();}};
+    function reopenTraining(){refreshTraining();try{sessionStorage.setItem('kairos.finish.reopen','training');}catch(_){}location.reload();}
+    box.querySelector('#training-open').onclick=()=>{if(window.KAIROS_TRAININGS.select(select.value))reopenTraining();};
+    box.querySelector('#training-create').onclick=()=>{if(window.KAIROS_TRAININGS.create(name.value,date.value))reopenTraining();};
     box.querySelector('#training-export').onclick=()=>window.KAIROS_TRAININGS.exportCsv();
     box.querySelector('#training-cloud-packet').onclick=()=>window.KAIROS_TRAININGS.exportCloudPacket(select.value);
     refreshTraining();
@@ -618,6 +619,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
      ]);
    });
    document.querySelectorAll('a[href^="/"]').forEach(a=>a.addEventListener('click',e=>{
+     if(REAL&&a.getAttribute('href').startsWith('/analisi.html'))return;
      e.preventDefault();alert('Funzione non ancora disponibile in questa prova offline.');
    }));
  });
