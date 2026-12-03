@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
   }
  }
  private void playTone(int hz, int ms) {
-  if(!audioForeground || hz < 300 || hz > 3000 || ms < 50 || ms > 950) return;
+  if(!audioForeground || hz < 300 || hz > 3000 || ms < 50 || ms > 950) {js("KAIROS_AUDIO_ERROR","Audio non disponibile in questo stato");return;}
   releaseTone();
   final int rate = 44100;
   int count = rate * ms / 1000;
@@ -86,12 +86,14 @@ public class MainActivity extends Activity {
      .setAudioFormat(new AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
      .setBufferSizeInBytes(count*2).setTransferMode(AudioTrack.MODE_STATIC).build();
    final AudioTrack tone = activeTone;
-   if(tone.getState()!=AudioTrack.STATE_INITIALIZED || tone.write(samples,0,count)!=count) throw new IllegalStateException("Audio non inizializzato");
+   if(tone.write(samples,0,count)!=count || tone.getState()!=AudioTrack.STATE_INITIALIZED) throw new IllegalStateException("Caricamento audio non riuscito");
+   tone.setVolume(1.0f);
    tone.play();
+   js("KAIROS_AUDIO_STATUS","Riproduzione avviata · verifica volume multimediale");
    audioHandler.postDelayed(() -> { if(activeTone==tone) releaseTone(); }, ms+350);
   } catch(Exception e) {
    releaseTone();
-   js("KAIROS_AUDIO_ERROR","Audio non disponibile");
+   js("KAIROS_AUDIO_ERROR","Audio non disponibile: "+(e.getMessage()==null?"errore Android":e.getMessage()));
   }
  }
  @Override protected void onResume() { super.onResume(); audioForeground = true; }

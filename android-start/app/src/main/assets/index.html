@@ -84,17 +84,19 @@ html[data-theme=sun] .settings button{background:#fff;color:#111;border:2px soli
 const $=id=>document.getElementById(id);
 let bib=0,nonce=0,found=false,confirmed=false,confirmPending=false,confirmAt=0,connected=false,link=false,lastPoll=0,freshLookup=false,clearedConfirmation=null,authorizationActive=false;
 const audioDefaults={'recall-ms':500,'recall-hz':700,'short-ms':150,'short-hz':1000,'go-ms':750,'go-hz':1500};
+let testUntil=0,departureLocked=false;
 let audioPrefs={enabled:true,...audioDefaults},soundKey=null,soundLast=null,soundSeenAt=0,soundRecall=false,soundGo=false,soundShorts=new Set();
 function normalizeAudio(k,v){const n=Number(v),ms=k.endsWith('-ms');return Number.isFinite(n)&&String(v).trim()!==''?Math.max(ms?50:300,Math.min(ms?950:3000,Math.round(n))):audioDefaults[k];}
 try{const saved=JSON.parse(localStorage.getItem('kairos.start.audio.v1')||'null');if(saved){audioPrefs.enabled=saved.enabled!==false;for(const k of Object.keys(audioDefaults))audioPrefs[k]=normalizeAudio(k,saved[k]);}}catch(_){}
-function stopAudio(){try{if(window.KairosStart&&typeof KairosStart.stopSound==='function')KairosStart.stopSound();}catch(_){}}
-function playAudio(kind,test=false){if(!test&&!audioPrefs.enabled)return;try{if(!window.KairosStart||typeof KairosStart.playSound!=='function')throw Error('Audio non disponibile');KairosStart.playSound(audioPrefs[kind+'-hz'],audioPrefs[kind+'-ms']);$('audio-status').textContent=test?'Segnale di prova · controlla volume multimediale':'Suoni attivi';}catch(e){$('audio-status').textContent='Audio non disponibile: '+e.message;}}
-window.KAIROS_AUDIO_ERROR=function(){ $('audio-status').textContent='Audio non disponibile · controlla volume e uscita audio'; };
+function stopAudio(force=false){if(!force&&Date.now()<testUntil)return;testUntil=0;try{if(window.KairosStart&&typeof KairosStart.stopSound==='function')KairosStart.stopSound();}catch(_){}}
+function playAudio(kind,test=false){if(!test&&!audioPrefs.enabled)return;if(test)testUntil=Date.now()+audioPrefs[kind+'-ms']+400;else testUntil=0;try{if(!window.KairosStart||typeof KairosStart.playSound!=='function')throw Error('Audio non disponibile');KairosStart.playSound(audioPrefs[kind+'-hz'],audioPrefs[kind+'-ms']);$('audio-status').textContent=test?'Segnale di prova · controlla volume multimediale':'Suoni attivi';}catch(e){$('audio-status').textContent='Audio non disponibile: '+e.message;}}
+window.KAIROS_AUDIO_ERROR=function(message){testUntil=0;$('audio-status').textContent=message||'Audio non disponibile';};
+window.KAIROS_AUDIO_STATUS=function(message){$('audio-status').textContent=message;};
 let theme='race';try{if(localStorage.getItem('kairos.start.theme')==='sun')theme='sun';}catch(_){}
 function applyTheme(next){theme=next==='sun'?'sun':'race';document.documentElement.dataset.theme=theme;$('theme-race').setAttribute('aria-pressed',String(theme==='race'));$('theme-sun').setAttribute('aria-pressed',String(theme==='sun'));try{localStorage.setItem('kairos.start.theme',theme);}catch(_){}}
 $('theme-race').onclick=()=>applyTheme('race');$('theme-sun').onclick=()=>applyTheme('sun');applyTheme(theme);
 function syncAudioIcon(){$('mute').setAttribute('aria-pressed',String(audioPrefs.enabled));$('sound-waves').hidden=!audioPrefs.enabled;$('sound-cross').hidden=audioPrefs.enabled;}
-function saveAudio(){audioPrefs.enabled=$('audio-enabled').checked;for(const k of Object.keys(audioDefaults)){audioPrefs[k]=normalizeAudio(k,$(k).value);$(k).value=audioPrefs[k];if(k.endsWith('-ms'))$(k.replace('-ms','-range')).value=audioPrefs[k];}try{localStorage.setItem('kairos.start.audio.v1',JSON.stringify(audioPrefs));}catch(_){}if(!audioPrefs.enabled)stopAudio();syncAudioIcon();$('audio-status').textContent=audioPrefs.enabled?'Suoni attivi':'Suoni disattivati';}
+function saveAudio(){audioPrefs.enabled=$('audio-enabled').checked;for(const k of Object.keys(audioDefaults)){audioPrefs[k]=normalizeAudio(k,$(k).value);$(k).value=audioPrefs[k];if(k.endsWith('-ms'))$(k.replace('-ms','-range')).value=audioPrefs[k];}try{localStorage.setItem('kairos.start.audio.v1',JSON.stringify(audioPrefs));}catch(_){}if(!audioPrefs.enabled)stopAudio(true);syncAudioIcon();$('audio-status').textContent=audioPrefs.enabled?'Suoni attivi':'Suoni disattivati';}
 $('audio-enabled').checked=audioPrefs.enabled;syncAudioIcon();
 function showSettings(show){if(!show&&!$('settings').hidden)saveAudio();$('settings').hidden=!show;$('race-header').hidden=show;$('race-main').hidden=show;$('settings-toggle').setAttribute('aria-expanded',String(show));(show?$('settings'):$('race-header')).scrollIntoView({block:'start'});}
 $('settings-toggle').onclick=()=>{if(!authorizationActive)showSettings($('settings').hidden);};$('settings-close').onclick=()=>showSettings(false);$('settings-save').onclick=()=>showSettings(false);
@@ -129,7 +131,7 @@ function stopSignal(label){showConfigured(null);$('signal').className='signal';$
 function controls(){
  for(const k of ['recall','short','go'])$('test-'+k).disabled=authorizationActive;
  $('settings-toggle').disabled=authorizationActive;if(authorizationActive&&!$('settings').hidden)showSettings(false);
- $('search').disabled=!connected||!link||authorizationActive;
+ $('search').disabled=!connected||!link||authorizationActive||departureLocked||confirmed||confirmPending;
  const canConfirm=connected&&link&&found&&freshLookup&&!confirmed&&!confirmPending;
  $('confirm').disabled=!canConfirm;
  const label=$('athleteStatus').textContent;
@@ -139,7 +141,7 @@ function controls(){
  if(state==='found')$('athleteStatus').textContent='TOCCA IL NOME PER CONFERMARE';
  if(state==='confirmed')$('athleteStatus').textContent='ATLETA CONFERMATO';
  }
-function clearAthlete(label){clearedConfirmation=null;bib=0;nonce=0;found=false;freshLookup=false;confirmed=false;confirmPending=false;$('name').textContent='—';$('athleteStatus').textContent=label;controls();}
+function clearAthlete(label){departureLocked=false;clearedConfirmation=null;bib=0;nonce=0;found=false;freshLookup=false;confirmed=false;confirmPending=false;$('name').textContent='—';$('athleteStatus').textContent=label;controls();}
 function request(action,b,n){if(window.KairosStart)KairosStart.request(action,String(b||''),String(n||''));}
 window.KAIROS_ONERROR=function(message){
  $('connection').className='status';$('connection').textContent='SCOLLEGATO';
@@ -149,6 +151,7 @@ window.KAIROS_ONDATA=function(raw){
  let d;try{d=JSON.parse(raw);}catch(_){window.KAIROS_ONERROR('Formato errato');return;}
  if(!d||typeof d.ready!=='boolean'){window.KAIROS_ONERROR('Formato errato');return;}
  lastPoll=Date.now();connected=true;link=d.link_ok===true;
+ if(!bib&&Number(d.confirmed_bib)>0&&Number(d.confirmed_nonce)>0&&(Number(d.used_bib)!==Number(d.confirmed_bib)||Number(d.used_nonce)!==Number(d.confirmed_nonce))){bib=Number(d.confirmed_bib);nonce=Number(d.confirmed_nonce);confirmed=true;departureLocked=true;}
  $('connection').className=link?'status ok':'status';$('connection').textContent=link?'COLLEGATO':'ATTESA FINISH';
  // Reset only on an explicit physical START acknowledgement for this bib/nonce.
  if(bib>0&&nonce>0&&((Number(d.used_bib)===bib&&Number(d.used_nonce)===nonce)||(d.stage==='sent'&&confirmed&&Number(d.confirmed_bib)===bib&&Number(d.confirmed_nonce)===nonce))){
@@ -166,7 +169,7 @@ window.KAIROS_ONDATA=function(raw){
  }
  if(link&&bib>0&&freshLookup){
   if(Number(d.confirmed_bib)===bib&&Number(d.confirmed_nonce)===nonce){
-   confirmed=true;confirmPending=false;
+   confirmed=true;departureLocked=true;confirmPending=false;
    $('athleteStatus').textContent='✓ ATLETA CONFERMATO · #'+bib;
    // Clear the entry field once per acknowledged identity, not the
    // confirmed identity used for the countdown or the departure.
@@ -201,19 +204,19 @@ window.KAIROS_ONDATA=function(raw){
  else renderCount('idle',configured===null?'ATTESA CONSENSO':'IN ATTESA · SECONDI IMPOSTATI',configured===null?'—':configured);
  controls();
 };
-$('bib').addEventListener('input',()=>{if(!confirmed&&!confirmPending&&clearedConfirmation===null)clearAthlete('PREMI CERCA ATLETA');else controls();});
+$('bib').addEventListener('input',()=>{if(!departureLocked&&!confirmed&&!confirmPending&&clearedConfirmation===null)clearAthlete('PREMI CERCA ATLETA');else controls();});
 $('search').onclick=function(){
- if(!connected||!link||authorizationActive)return;
+ if(!connected||!link||authorizationActive||departureLocked||confirmed||confirmPending)return;
  const n=Number($('bib').value);if(!Number.isSafeInteger(n)||n<1||n>99999){alert('Pettorale non valido');return;}
  clearedConfirmation=null;bib=n;nonce=Date.now()%1000000000||1;found=false;freshLookup=false;confirmed=false;confirmPending=false;
  $('name').textContent='—';$('athleteStatus').textContent='RICERCA IN CORSO';controls();request('lookup',bib,nonce);$('bib').blur();
 };
 $('confirm').onclick=function(){
  if(!connected||!link||!found||!freshLookup||confirmed||confirmPending)return;
- confirmPending=true;confirmAt=Date.now();controls();$('athleteStatus').textContent='CONFERMA IN CORSO';request('confirm',bib,nonce);
+ confirmPending=true;departureLocked=true;confirmAt=Date.now();controls();$('athleteStatus').textContent='CONFERMA IN CORSO';request('confirm',bib,nonce);
 };
 setInterval(()=>request('status'),300);
-setInterval(()=>{if(connected&&Date.now()-lastPoll>4000)window.KAIROS_ONERROR('Risposta scaduta');if(confirmPending&&Date.now()-confirmAt>6000){confirmPending=false;$('athleteStatus').textContent='CONFERMA NON RICEVUTA';controls();}},500);
+setInterval(()=>{if(connected&&Date.now()-lastPoll>4000)window.KAIROS_ONERROR('Risposta scaduta');if(confirmPending&&Date.now()-confirmAt>6000){confirmPending=false;$('athleteStatus').textContent='CONFERMA NON RICEVUTA · RIPROVA STESSO ATLETA';controls();}},500);
 request('status');
 })();
 </script></body></html>
