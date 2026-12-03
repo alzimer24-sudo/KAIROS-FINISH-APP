@@ -408,7 +408,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
  function safeChange(){
   if(demo.runs.some(r=>r.status==='RUNNING')){alert('Concludi o annulla prima la prova in corso.');return false;}
   const h=window.KAIROS_HELTEC;
-  if(h && (h.state===1 || h.ready)){alert('Attendi la fine della prova Heltec prima di cambiare allenamento.');return false;}
+  if(h && (h.state===1 || h.ready || h.receiptPending)){alert('Attendi la fine della prova Heltec prima di cambiare allenamento.');return false;}
   return true;
  }
  function loadTraining(id){
@@ -505,14 +505,37 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   real:REAL,
   roster:()=>demo.roster.slice(),
   runs:()=>demo.runs.slice(),
-  addStart(bib,timestampMs){
+  addStart(bib,timestampMs,hardwareId=null){
    if(!REAL) return null;
    const matches=demo.roster.filter(a=>Number(a.bib)===Number(bib));
    const athlete=matches.length===1?matches[0]:null;
    if(!athlete||demo.runs.some(r=>r.status==='RUNNING'))return null;
    const run_no=1+demo.runs.filter(r=>r.bib===athlete.bib&&r.status!=='CANCELLED').reduce((m,r)=>Math.max(m,r.run_no),0);
-   const run={id:'heltec-'+Date.now()+'-'+athlete.bib,bib:athlete.bib,name:athlete.name,cat:athlete.cat,cloud_athlete_id:athlete.cloud_athlete_id||null,cloud_group_id:athlete.cloud_group_id||null,local_library_id:athlete.local_library_id||null,run_no,status:'RUNNING',start_ms:timestampMs,finish_ms:null,elapsed_ms:null,early_start:false,source:'HELTEC_CANDIDATE'};
-   demo.runs.push(run);demo.revision++;persist();return run;
+   const run={id:hardwareId?'heltec-'+hardwareId:'heltec-'+Date.now()+'-'+athlete.bib,hardware_start_id:hardwareId,bib:athlete.bib,name:athlete.name,cat:athlete.cat,cloud_athlete_id:athlete.cloud_athlete_id||null,cloud_group_id:athlete.cloud_group_id||null,local_library_id:athlete.local_library_id||null,run_no,status:'RUNNING',start_ms:timestampMs,finish_ms:null,elapsed_ms:null,early_start:false,source:'HELTEC_CANDIDATE'};
+   demo.runs.push(run);demo.revision++;
+   if(hardwareId&&!archiveSave()){demo.runs.pop();demo.revision++;return null;}
+   persist();return run;
+  },
+  hardwareTrial(id){return demo.runs.find(r=>r.hardware_start_id===id)||null;},
+  hardwareReceipt(d,allowCreate){
+   if(!REAL||!Number.isSafeInteger(d.start_id)||d.start_id<=0||![2,6].includes(d.state))return null;
+   const status=d.state===6?'DNF':'FINISHED';
+   if(status==='FINISHED'&&(!Number.isSafeInteger(d.us)||d.us<=0||d.us>3600000000||!d.passages.includes(d.us)))return null;
+   const found=trainings.flatMap(t=>(t.id===activeTrainingId?demo.runs:t.runs).filter(r=>r.hardware_start_id===d.start_id).map(r=>({t,r})));
+   if(found.length>1)return null;
+   let run=found[0]?.r;
+   if(run&&(Number(run.bib)!==d.bib||found[0].t.id!==activeTrainingId)){
+    return run.status===status&&Number(run.bib)===d.bib&&(status==='DNF'||run.elapsed_us===d.us)?(archiveSave()?run:null):null;
+   }
+   if(!run&&allowCreate)run=window.KAIROS_LOCAL.addStart(d.bib,Math.floor(d.start_id/1000),d.start_id);
+   if(!run)return null;
+   if(run.status===status&&(status==='DNF'||run.elapsed_us===d.us))return archiveSave()?run:null;
+   if(run.status!=='RUNNING')return null;
+   const before={...run};
+   Object.assign(run,{status,finish_ms:status==='FINISHED'?Math.floor((d.start_id+d.us)/1000):Date.now(),elapsed_us:status==='FINISHED'?d.us:null,elapsed_ms:status==='FINISHED'?Math.round(d.us/10000)*10:null,source:status==='FINISHED'?'HELTEC_FINISH_CANDIDATE':'HELTEC_DNF',verified:false,passages_us:d.passages.slice()});
+   demo.revision++;
+   if(!archiveSave()){Object.assign(run,before);delete run.passages_us;demo.revision++;archiveSave();return null;}
+   persist();return run;
   }
  };
  function persist(){
@@ -536,7 +559,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
    const path=String(input).split('?')[0];
    const body=options.body ? JSON.parse(options.body) : {};
    let error='';
-   if(path==='/api/finish'||path==='/api/dnf'||path==='/api/cancel_start'){
+   if(REAL&&['/api/finish','/api/dnf','/api/cancel_start','/api/undo_finish','/api/reset_results'].includes(path)){error='Usa i comandi Heltec nella schermata FINISH. Non è possibile alterare il registro locale della prova.';}
+   else if(path==='/api/finish'||path==='/api/dnf'||path==='/api/cancel_start'){
     const r=demo.runs.find(r=>r.id===body.run_id&&r.status==='RUNNING');
     if(!r)error='Prova non trovata';else{
      r.status=path==='/api/finish'?'FINISHED':path==='/api/dnf'?'DNF':'CANCELLED';
@@ -948,10 +972,10 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     setText('time-display', run ? ((window.KAIROS_LOCAL?.real && window.KAIROS_HELTEC?.ready && window.KAIROS_HELTEC.activeRunId===run.id) ? fmt(window.KAIROS_HELTEC.pendingUs/1000) : elapsedDisplay(run.start_ms)) : previous ? (previous.status === 'DNF' ? 'DNF' : fmt(previous.elapsed_ms)) : '0:00.00');
     $('time-display').classList.toggle('live', !!run);
     setText('live-status-label', run ? 'IN PISTA' : 'IN ATTESA');
-    setButton('finish-button', !!run && (!window.KAIROS_LOCAL?.real || (window.KAIROS_HELTEC?.ready && window.KAIROS_HELTEC.activeRunId===run.id)));
+    setButton('finish-button', !!run && !window.KAIROS_LOCAL?.real);
     setText('finish-button',window.KAIROS_LOCAL?.real?'✓ REGISTRA TEMPO HELTEC':'▣ SIMULA ARRIVO');
-    setButton('dnf-button', !!run);
-    setButton('undo-button', !!latestResult());
+    setButton('dnf-button', !!run&&!window.KAIROS_LOCAL?.real);
+    setButton('undo-button', !!latestResult()&&!window.KAIROS_LOCAL?.real);
 
     const list = $('active-list-finish');
     list.innerHTML = active.length ? active.map(r => activeRunHtml(r, r.id === selectedRunId, `data-select-run="${esc(r.id)}"`)).join('') : '<div class="empty">Nessun atleta sul tracciato. Aspetta una partenza.</div>';
@@ -983,7 +1007,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     setButton('remove-athlete', state.roster.length > 0);
     const roster = $('roster-list');
     roster.innerHTML = state.roster.length ? state.roster.map(a => `<div class="item roster-entry"><div class="item-top"><div><span class="bib">#${a.bib}</span> <span class="name">${esc(a.name)}</span><div class="item-sub">${esc(a.cat || '—')} · ${esc(athleteTag(a))}</div></div></div></div>`).join('') : '<div class="empty">Nessun atleta. Importa un CSV o aggiungi un pettorale.</div>';
-    setButton('cancel-start-button', !!run);
+    setButton('cancel-start-button', !!run&&!window.KAIROS_LOCAL?.real);
   }
 
   function render() {

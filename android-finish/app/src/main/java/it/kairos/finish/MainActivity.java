@@ -213,7 +213,7 @@ public class MainActivity extends Activity {
       });
     }
     @JavascriptInterface public void requestControl(String endpoint, String body) {
-      if (!endpoint.equals("lookup") && !endpoint.equals("training") && !endpoint.equals("training/permit") && !endpoint.equals("classifica")) return;
+      if (!endpoint.equals("lookup") && !endpoint.equals("training") && !endpoint.equals("training/permit") && !endpoint.equals("classifica") && !endpoint.equals("resolve") && !endpoint.equals("receipt") && !endpoint.equals("verification")) return;
       io.submit(() -> {
         HttpURLConnection con = null;
         try {
