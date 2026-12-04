@@ -61,7 +61,7 @@ html[data-theme=sun] .settings h2,html[data-theme=sun] .settings h3,html[data-th
 html[data-theme=sun] .sound-card,html[data-theme=sun] .sound-check{background:#f3f5f7;border:2px solid #111;color:#111}
 html[data-theme=sun] .duration-value{color:#111}html[data-theme=sun] .frequency-label input{background:#fff;color:#111;border:2px solid #111}
 html[data-theme=sun] .settings button{background:#fff;color:#111;border:2px solid #111}html[data-theme=sun] .settings .save-audio,html[data-theme=sun] .theme-options button[aria-pressed=true]{background:#064d9c;color:white;border:3px solid #002d60}
-.configured-seconds{font-size:clamp(48px,12vw,80px);font-weight:950;line-height:1.15;text-align:center;color:#36e4ff;font-variant-numeric:tabular-nums}.countdown-setting p{margin:8px 0}.countdown-setting #configured-status{text-align:center;font-weight:850}html[data-theme=sun] .configured-seconds{color:#111}</style></head><body>
+.configured-seconds{font-size:clamp(48px,12vw,80px);font-weight:950;line-height:1.15;text-align:center;color:#36e4ff;font-variant-numeric:tabular-nums}.countdown-setting p{margin:8px 0}.countdown-setting #configured-status{text-align:center;font-weight:850}html[data-theme=sun] .configured-seconds{color:#111}.diag-table{display:grid;grid-template-columns:1.3fr 1fr;margin:12px 0}.diag-table dt,.diag-table dd{margin:0;padding:10px 5px;border-bottom:1px solid #54728a;overflow-wrap:anywhere}.diag-table dd{text-align:right;font-weight:850;font-variant-numeric:tabular-nums}.diag-open{width:100%;margin-bottom:14px}</style></head><body>
 <header id="race-header"><div class="logo" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M5 26 19 10 28 20 34 14 43 26" stroke="currentColor" stroke-width="4" fill="none"/><path d="M4 35Q15 27 24 33T44 30" stroke="#39d3ef" stroke-width="3" fill="none"/><text x="24" y="46" font-size="10" text-anchor="middle" fill="currentColor" font-weight="bold">K</text></svg></div><div class="brand"><small>CRONOMETRAGGIO SCI</small><h1>KAIROS <span>START</span></h1><span class="status" id="connection" role="status">SCOLLEGATO</span></div><div class="tools"><button id="mute" class="tool" aria-label="Attiva o disattiva audio" aria-pressed="true" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="sound-waves" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path id="sound-cross" d="m16 9 5 6m0-6-5 6" hidden/></svg></button><button id="settings-toggle" class="tool" type="button" aria-label="Impostazioni audio" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 0 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2a2 2 0 0 1-4 0v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 0 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14h-.2a2 2 0 0 1 0-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1A2 2 0 0 1 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3v-.2a2 2 0 0 1 4 0V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1A2 2 0 0 1 19.8 7l-.1.1A1.7 1.7 0 0 0 19.4 9 1.7 1.7 0 0 0 21 10h.2a2 2 0 0 1 0 4H21a1.7 1.7 0 0 0-1.6 1z"/></svg></button></div></header>
 <main id="race-main">
 <section class="lookup"><h2>CERCA PETTORALE</h2><div class="searchrow">
@@ -69,7 +69,7 @@ html[data-theme=sun] .settings button{background:#fff;color:#111;border:2px soli
 <button id="search" type="button" disabled aria-label="Cerca atleta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>CERCA</button></div></section>
 <button id="confirm" class="athlete" data-state="idle" type="button" disabled><span id="athlete-label" class="label">NOME ATLETA</span><span id="name" class="name" aria-live="polite">—</span><span id="athleteStatus" class="athlete-status">ATTESA PETTORALE</span></button>
 <section class="race"><div id="signal" class="signal" role="status">PARTENZA NON AUTORIZZATA</div><div id="state" class="state">ATTESA COLLEGAMENTO</div><div id="count-panel" class="count-panel" data-mode="stop"><div class="count-label" id="count-label">COLLEGAMENTO ASSENTE</div><div class="count word" id="countdown">STOP</div></div></section>
-</main><section class="settings" id="settings" hidden aria-labelledby="audio-heading"><div class="settings-top"><h2 id="audio-heading">IMPOSTAZIONI</h2><button id="settings-close" type="button">← START</button></div>
+</main><section class="settings" id="settings" hidden aria-labelledby="audio-heading"><div class="settings-top"><h2 id="audio-heading">IMPOSTAZIONI</h2><button id="settings-close" type="button">← START</button></div><button id="diag-open" class="diag-open" type="button">DIAGNOSTICA HELTEC START</button>
 <div class="sound-card"><h3>VISIBILITÀ</h3><div class="theme-options"><button id="theme-race" type="button" aria-pressed="true">RACE SCURO</button><button id="theme-sun" type="button" aria-pressed="false">☀ ALTA VISIBILITÀ</button></div><p>Modalità SOLE: sfondo chiaro e contrasto elevato. Regola anche la luminosità del dispositivo.</p></div><div class="sound-card countdown-setting"><h3>DURATA COUNTDOWN</h3><div id="configured-seconds" class="configured-seconds" role="status">—</div><p id="configured-status">In attesa dei dati Heltec.</p><p>Per cambiare i secondi usa FINISH → Countdown START. La durata dei bip si regola qui sotto.</p></div><h2 class="audio-heading">SEGNALI ACUSTICI</h2>
 <label class="sound-check"><input id="audio-enabled" type="checkbox" checked> Suoni countdown attivi</label>
 <p>Riferimento acustico dal telefono. Il tempo ufficiale dipende dal cancelletto e dalle Heltec. Regola il volume multimediale.</p>
@@ -78,6 +78,12 @@ html[data-theme=sun] .settings button{background:#fff;color:#111;border:2px soli
 <div class="sound-card"><h3>BIP FINALE</h3><div class="sound-desc">Segnale VIA</div><label class="duration-label" for="go-ms">DURATA DEL SUONO</label><div class="stepper"><button type="button" id="go-minus" aria-label="Riduci durata bip finale">−</button><div class="duration-value"><input id="go-ms" type="number" inputmode="numeric" min="50" max="950" step="50" value="750"><span>ms</span></div><button type="button" id="go-plus" aria-label="Aumenta durata bip finale">+</button></div><input id="go-range" class="duration-range" type="range" min="50" max="950" step="50" value="750" aria-label="Durata bip finale"><label class="frequency-label" for="go-hz">FREQUENZA <span><input id="go-hz" type="number" inputmode="numeric" min="300" max="3000" step="100" value="1500"> Hz</span></label><button id="test-go" class="test" type="button">▶ PROVA SUONO</button></div>
 <p id="audio-status" role="status">Suoni attivi · impostazioni salvate sul dispositivo.</p><button id="settings-save" class="save-audio" type="button">SALVA E TORNA A START</button>
 </section>
+<section class="settings" id="diagnostics" hidden aria-labelledby="diag-heading">
+<div class="settings-top"><h2 id="diag-heading">DIAGNOSTICA START</h2><button id="diag-close" type="button">← START</button></div>
+<p id="diag-status" role="status">Attesa dati Heltec</p>
+<div class="sound-card"><h3>DISPLAY TFT E SERIALE · HELTEC</h3><dl class="diag-table" id="diag-board"></dl><p>UTC coerente software non equivale a verifica metrologica. LoRa inizializzata non equivale a collegamento verificato.</p></div>
+<div class="sound-card"><h3>PROTOCOLLO START</h3><dl class="diag-table" id="diag-api"></dl></div>
+<div class="sound-card"><h3>AUDIO E APP · DATI LOCALI</h3><dl class="diag-table" id="diag-local"></dl><p>Il comando audio non misura il suono fisicamente emesso. Batteria, RSSI/SNR e assorbimento non disponibili in questa API.</p></div></section>
 <script>
 (function(){
 'use strict';
@@ -85,11 +91,29 @@ const $=id=>document.getElementById(id);
 let bib=0,nonce=0,found=false,confirmed=false,confirmPending=false,confirmAt=0,connected=false,link=false,lastPoll=0,freshLookup=false,clearedConfirmation=null,authorizationActive=false;
 const audioDefaults={'recall-ms':500,'recall-hz':700,'short-ms':150,'short-hz':1000,'go-ms':750,'go-hz':1500};
 let testUntil=0,departureLocked=false;
+let diagData=null,diagError='',diagLastAudio='—';
+const diagValue=(v,suffix='')=>v===undefined||v===null||v===-1||v===''?'—':typeof v==='boolean'?(v?'SÌ':'NO'):String(v)+suffix;
+function diagRows(id,rows){
+ const dl=$(id),nodes=[];
+ for(const [label,value] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;nodes.push(dt,dd);}
+ dl.replaceChildren(...nodes);
+}
+function refreshDiagnostics(){
+ if($('diagnostics').hidden)return;
+ const live=connected&&diagData&&Date.now()-lastPoll<=4000,d=live?diagData:{},h=d.diagnostics||{},look=d.lookup||{},v=diagValue;
+ $('diag-status').textContent=!live?'DATI NON ATTUALI · '+(diagError||'attesa collegamento'):d.diagnostics?'Dati Heltec ricevuti · età risposta '+Math.max(0,Date.now()-lastPoll)+' ms':'API diagnostica non disponibile o snapshot scaduto';
+ diagRows('diag-board',[['Firmware',v(h.fw)],['NMEA · byte',v(h.nmea_bytes)],['Fix GNSS',v(h.fix)],['GGA recente',v(h.gga_fresh)],['Qualità GGA',v(h.gga_quality)],['Satelliti usati',v(h.sat_used)],['RMC recente',v(h.rmc_fresh)],['Stato RMC',v(h.rmc_status)],['PPS · impulsi',v(h.pps_count)],['PPS · livello pin',v(h.pps_pin)],['PPS · età',v(h.pps_age_us,' µs')],['PPS · periodo',v(h.pps_period_us,' µs')],['PPS · consecutivi stabili',v(h.pps_stable)],['PPS · anomalie',v(h.pps_anomalies)],['UTC',v(h.utc)],['Coppie UTC/PPS',v(h.utc_pairs)],['CFGTP valido',v(h.cfg_tp_valid)],['Radio LoRa inizializzata',v(h.lora_ready)]]);
+ diagRows('diag-api',[['UTC candidata pronta',v(d.ready)],['Collegamento FINISH',v(d.link_ok)],['Stage firmware',v(d.stage)],['Secondi residui',v(d.remaining_sec)],['Durata countdown',v(d.countdown_sec,' s')],['Pettorale cercato',v(look.bib)],['Esito ricerca',v(look.status)],['Pettorale confermato',v(d.confirmed_bib)],['Ultimo pettorale usato',v(d.used_bib)]]);
+ diagRows('diag-local',[['HTTP',live?'RISPOSTA VALIDA':'NON ATTUALE'],['Suoni app',audioPrefs.enabled?'ATTIVI':'DISATTIVATI'],['Richiamo a 10 s',audioPrefs['recall-ms']+' ms / '+audioPrefs['recall-hz']+' Hz'],['Bip breve',audioPrefs['short-ms']+' ms / '+audioPrefs['short-hz']+' Hz'],['Bip finale',audioPrefs['go-ms']+' ms / '+audioPrefs['go-hz']+' Hz'],['Ultimo comando audio',diagLastAudio]]);
+}
+$('diag-open').onclick=()=>{if(authorizationActive)return;saveAudio();$('settings').hidden=true;$('diagnostics').hidden=false;refreshDiagnostics();$('diagnostics').scrollIntoView({block:'start'});};
+$('diag-close').onclick=()=>showSettings(false);
+
 let audioPrefs={enabled:true,...audioDefaults},soundKey=null,soundLast=null,soundSeenAt=0,soundRecall=false,soundGo=false,soundShorts=new Set();
 function normalizeAudio(k,v){const n=Number(v),ms=k.endsWith('-ms');return Number.isFinite(n)&&String(v).trim()!==''?Math.max(ms?50:300,Math.min(ms?950:3000,Math.round(n))):audioDefaults[k];}
 try{const saved=JSON.parse(localStorage.getItem('kairos.start.audio.v1')||'null');if(saved){audioPrefs.enabled=saved.enabled!==false;for(const k of Object.keys(audioDefaults))audioPrefs[k]=normalizeAudio(k,saved[k]);}}catch(_){}
 function stopAudio(force=false){if(!force&&Date.now()<testUntil)return;testUntil=0;try{if(window.KairosStart&&typeof KairosStart.stopSound==='function')KairosStart.stopSound();}catch(_){}}
-function playAudio(kind,test=false){if(!test&&!audioPrefs.enabled)return;if(test)testUntil=Date.now()+audioPrefs[kind+'-ms']+400;else testUntil=0;try{if(!window.KairosStart||typeof KairosStart.playSound!=='function')throw Error('Audio non disponibile');KairosStart.playSound(audioPrefs[kind+'-hz'],audioPrefs[kind+'-ms']);$('audio-status').textContent=test?'Segnale di prova · controlla volume multimediale':'Suoni attivi';}catch(e){$('audio-status').textContent='Audio non disponibile: '+e.message;}}
+function playAudio(kind,test=false){if(!test&&!audioPrefs.enabled)return;if(test)testUntil=Date.now()+audioPrefs[kind+'-ms']+400;else testUntil=0;try{if(!window.KairosStart||typeof KairosStart.playSound!=='function')throw Error('Audio non disponibile');KairosStart.playSound(audioPrefs[kind+'-hz'],audioPrefs[kind+'-ms']);diagLastAudio=(test?'TEST ':'')+({recall:'RICHIAMO',short:'BREVE',go:'VIA'}[kind]||kind)+' · '+new Date().toLocaleTimeString('it-IT');$('audio-status').textContent=test?'Segnale di prova · controlla volume multimediale':'Suoni attivi';}catch(e){$('audio-status').textContent='Audio non disponibile: '+e.message;}}
 window.KAIROS_AUDIO_ERROR=function(message){testUntil=0;$('audio-status').textContent=message||'Audio non disponibile';};
 window.KAIROS_AUDIO_STATUS=function(message){$('audio-status').textContent=message;};
 let theme='race';try{if(localStorage.getItem('kairos.start.theme')==='sun')theme='sun';}catch(_){}
@@ -98,7 +122,7 @@ $('theme-race').onclick=()=>applyTheme('race');$('theme-sun').onclick=()=>applyT
 function syncAudioIcon(){$('mute').setAttribute('aria-pressed',String(audioPrefs.enabled));$('sound-waves').hidden=!audioPrefs.enabled;$('sound-cross').hidden=audioPrefs.enabled;}
 function saveAudio(){audioPrefs.enabled=$('audio-enabled').checked;for(const k of Object.keys(audioDefaults)){audioPrefs[k]=normalizeAudio(k,$(k).value);$(k).value=audioPrefs[k];if(k.endsWith('-ms'))$(k.replace('-ms','-range')).value=audioPrefs[k];}try{localStorage.setItem('kairos.start.audio.v1',JSON.stringify(audioPrefs));}catch(_){}if(!audioPrefs.enabled)stopAudio(true);syncAudioIcon();$('audio-status').textContent=audioPrefs.enabled?'Suoni attivi':'Suoni disattivati';}
 $('audio-enabled').checked=audioPrefs.enabled;syncAudioIcon();
-function showSettings(show){if(!show&&!$('settings').hidden)saveAudio();$('settings').hidden=!show;$('race-header').hidden=show;$('race-main').hidden=show;$('settings-toggle').setAttribute('aria-expanded',String(show));(show?$('settings'):$('race-header')).scrollIntoView({block:'start'});}
+function showSettings(show){$('diagnostics').hidden=true;if(!show&&!$('settings').hidden)saveAudio();$('settings').hidden=!show;$('race-header').hidden=show;$('race-main').hidden=show;$('settings-toggle').setAttribute('aria-expanded',String(show));(show?$('settings'):$('race-header')).scrollIntoView({block:'start'});}
 $('settings-toggle').onclick=()=>{if(!authorizationActive)showSettings($('settings').hidden);};$('settings-close').onclick=()=>showSettings(false);$('settings-save').onclick=()=>showSettings(false);
 $('mute').onclick=()=>{$('audio-enabled').checked=!audioPrefs.enabled;saveAudio();};
 for(const k of Object.keys(audioDefaults)){$(k).value=audioPrefs[k];$(k).addEventListener('change',saveAudio);}
@@ -134,7 +158,7 @@ function showConfigured(seconds){$('configured-seconds').textContent=seconds===n
 function stopSignal(label){showConfigured(null);$('signal').className='signal';$('signal').textContent='PARTENZA NON AUTORIZZATA';$('state').textContent=label;renderCount('stop','COLLEGAMENTO ASSENTE','STOP');}
 function controls(){
  for(const k of ['recall','short','go'])$('test-'+k).disabled=authorizationActive;
- $('settings-toggle').disabled=authorizationActive;if(authorizationActive&&!$('settings').hidden)showSettings(false);
+ $('settings-toggle').disabled=authorizationActive;if(authorizationActive&&(!$('settings').hidden||!$('diagnostics').hidden))showSettings(false);
  $('search').disabled=!connected||!link||authorizationActive||departureLocked||confirmed||confirmPending;
  const canConfirm=connected&&link&&found&&freshLookup&&!confirmed&&!confirmPending;
  $('confirm').disabled=!canConfirm;
@@ -149,12 +173,12 @@ function clearAthlete(label){departureLocked=false;clearedConfirmation=null;bib=
 function request(action,b,n){if(window.KairosStart)KairosStart.request(action,String(b||''),String(n||''));}
 window.KAIROS_ONERROR=function(message){
  $('connection').className='status';$('connection').textContent='SCOLLEGATO';
- soundSeenAt=0;stopAudio(true);authorizationActive=false;connected=false;link=false;freshLookup=false;confirmPending=false;controls();$('athleteStatus').textContent=found?'NOME MEMORIZZATO · DA VERIFICARE':'ATTESA COLLEGAMENTO';stopSignal('ATTESA COLLEGAMENTO');
+ diagData=null;diagError=message||'Collegamento non disponibile';soundSeenAt=0;stopAudio(true);authorizationActive=false;connected=false;link=false;freshLookup=false;confirmPending=false;controls();$('athleteStatus').textContent=found?'NOME MEMORIZZATO · DA VERIFICARE':'ATTESA COLLEGAMENTO';stopSignal('ATTESA COLLEGAMENTO');refreshDiagnostics();
 };
 window.KAIROS_ONDATA=function(raw){
  let d;try{d=JSON.parse(raw);}catch(_){window.KAIROS_ONERROR('Formato errato');return;}
  if(!d||typeof d.ready!=='boolean'){window.KAIROS_ONERROR('Formato errato');return;}
- lastPoll=Date.now();connected=true;link=d.link_ok===true;
+ lastPoll=Date.now();connected=true;link=d.link_ok===true;diagData=d;diagError='';
  if(!bib&&Number(d.confirmed_bib)>0&&Number(d.confirmed_nonce)>0&&(Number(d.used_bib)!==Number(d.confirmed_bib)||Number(d.used_nonce)!==Number(d.confirmed_nonce))){bib=Number(d.confirmed_bib);nonce=Number(d.confirmed_nonce);confirmed=true;departureLocked=true;}
  $('connection').className=link?'status ok':'status';$('connection').textContent=link?'COLLEGATO':'ATTESA FINISH';
  // Reset only on an explicit physical START acknowledgement for this bib/nonce.
@@ -206,7 +230,7 @@ window.KAIROS_ONDATA=function(raw){
  else if(stage==='go'||stage==='countdown')renderCount('stop','AUTORIZZAZIONE DA VERIFICARE','STOP');
  else renderCount('idle',configured===null?'ATTESA CONSENSO':'IN ATTESA · SECONDI IMPOSTATI',configured===null?'—':configured);
  updateAudio(d,remaining,countdown,go,recall);
- controls();
+ controls();refreshDiagnostics();
 };
 $('bib').addEventListener('input',()=>{if(!departureLocked&&!confirmed&&!confirmPending&&clearedConfirmation===null)clearAthlete('PREMI CERCA ATLETA');else controls();});
 $('search').onclick=function(){
@@ -220,6 +244,7 @@ $('confirm').onclick=function(){
  confirmPending=true;departureLocked=true;confirmAt=Date.now();controls();$('athleteStatus').textContent='CONFERMA IN CORSO';request('confirm',bib,nonce);
 };
 setInterval(()=>request('status'),300);
+setInterval(refreshDiagnostics,500);
 setInterval(()=>{if(connected&&Date.now()-lastPoll>4000)window.KAIROS_ONERROR('Risposta scaduta');if(confirmPending&&Date.now()-confirmAt>6000){confirmPending=false;$('athleteStatus').textContent='CONFERMA NON RICEVUTA · RIPROVA STESSO ATLETA';controls();}},500);
 request('status');
 })();
