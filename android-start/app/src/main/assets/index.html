@@ -73,7 +73,7 @@ html[data-theme=sun] .settings button{background:#fff;color:#111;border:2px soli
 <div class="sound-card"><h3>VISIBILITÀ</h3><div class="theme-options"><button id="theme-race" type="button" aria-pressed="true">RACE SCURO</button><button id="theme-sun" type="button" aria-pressed="false">☀ ALTA VISIBILITÀ</button></div><p>Modalità SOLE: sfondo chiaro e contrasto elevato. Regola anche la luminosità del dispositivo.</p></div><div class="sound-card countdown-setting"><h3>DURATA COUNTDOWN</h3><div id="configured-seconds" class="configured-seconds" role="status">—</div><p id="configured-status">In attesa dei dati Heltec.</p><p>Per cambiare i secondi usa FINISH → Countdown START. La durata dei bip si regola qui sotto.</p></div><h2 class="audio-heading">SEGNALI ACUSTICI</h2>
 <label class="sound-check"><input id="audio-enabled" type="checkbox" checked> Suoni countdown attivi</label>
 <p>Riferimento acustico dal telefono. Il tempo ufficiale dipende dal cancelletto e dalle Heltec. Regola il volume multimediale.</p>
-<div class="sound-card"><h3>BIP DI RICHIAMO</h3><div class="sound-desc">Inizio countdown</div><label class="duration-label" for="recall-ms">DURATA DEL SUONO</label><div class="stepper"><button type="button" id="recall-minus" aria-label="Riduci durata bip di richiamo">−</button><div class="duration-value"><input id="recall-ms" type="number" inputmode="numeric" min="50" max="950" step="50" value="500"><span>ms</span></div><button type="button" id="recall-plus" aria-label="Aumenta durata bip di richiamo">+</button></div><input id="recall-range" class="duration-range" type="range" min="50" max="950" step="50" value="500" aria-label="Durata bip di richiamo"><label class="frequency-label" for="recall-hz">FREQUENZA <span><input id="recall-hz" type="number" inputmode="numeric" min="300" max="3000" step="100" value="700"> Hz</span></label><button id="test-recall" class="test" type="button">▶ PROVA SUONO</button></div>
+<div class="sound-card"><h3>BIP DI RICHIAMO</h3><div class="sound-desc">A 10 secondi dal VIA (nessun richiamo se countdown inferiore a 10 s)</div><label class="duration-label" for="recall-ms">DURATA DEL SUONO</label><div class="stepper"><button type="button" id="recall-minus" aria-label="Riduci durata bip di richiamo">−</button><div class="duration-value"><input id="recall-ms" type="number" inputmode="numeric" min="50" max="950" step="50" value="500"><span>ms</span></div><button type="button" id="recall-plus" aria-label="Aumenta durata bip di richiamo">+</button></div><input id="recall-range" class="duration-range" type="range" min="50" max="950" step="50" value="500" aria-label="Durata bip di richiamo"><label class="frequency-label" for="recall-hz">FREQUENZA <span><input id="recall-hz" type="number" inputmode="numeric" min="300" max="3000" step="100" value="700"> Hz</span></label><button id="test-recall" class="test" type="button">▶ PROVA SUONO</button></div>
 <div class="sound-card"><h3>BIP BREVI</h3><div class="sound-desc">Ultimi quattro secondi</div><label class="duration-label" for="short-ms">DURATA DEL SUONO</label><div class="stepper"><button type="button" id="short-minus" aria-label="Riduci durata bip brevi">−</button><div class="duration-value"><input id="short-ms" type="number" inputmode="numeric" min="50" max="950" step="50" value="150"><span>ms</span></div><button type="button" id="short-plus" aria-label="Aumenta durata bip brevi">+</button></div><input id="short-range" class="duration-range" type="range" min="50" max="950" step="50" value="150" aria-label="Durata bip brevi"><label class="frequency-label" for="short-hz">FREQUENZA <span><input id="short-hz" type="number" inputmode="numeric" min="300" max="3000" step="100" value="1000"> Hz</span></label><button id="test-short" class="test" type="button">▶ PROVA SUONO</button></div>
 <div class="sound-card"><h3>BIP FINALE</h3><div class="sound-desc">Segnale VIA</div><label class="duration-label" for="go-ms">DURATA DEL SUONO</label><div class="stepper"><button type="button" id="go-minus" aria-label="Riduci durata bip finale">−</button><div class="duration-value"><input id="go-ms" type="number" inputmode="numeric" min="50" max="950" step="50" value="750"><span>ms</span></div><button type="button" id="go-plus" aria-label="Aumenta durata bip finale">+</button></div><input id="go-range" class="duration-range" type="range" min="50" max="950" step="50" value="750" aria-label="Durata bip finale"><label class="frequency-label" for="go-hz">FREQUENZA <span><input id="go-hz" type="number" inputmode="numeric" min="300" max="3000" step="100" value="1500"> Hz</span></label><button id="test-go" class="test" type="button">▶ PROVA SUONO</button></div>
 <p id="audio-status" role="status">Suoni attivi · impostazioni salvate sul dispositivo.</p><button id="settings-save" class="save-audio" type="button">SALVA E TORNA A START</button>
@@ -106,23 +106,27 @@ for(const kind of ['recall','short','go']){const field=$(kind+'-ms'),range=$(kin
 $('audio-enabled').addEventListener('change',saveAudio);
 for(const kind of ['recall','short','go'])$('test-'+kind).onclick=()=>{if(authorizationActive)return;saveAudio();playAudio(kind,true);};
 function updateAudio(d,remaining,countdown,go,recall){
- const now=Date.now(),key=bib+':'+nonce;
- if(!link||!d.ready){soundSeenAt=0;stopAudio();return;}
- if(!countdown&&!go&&!recall){if(soundKey!==null)stopAudio();soundKey=null;soundLast=null;soundRecall=false;soundGo=false;soundShorts.clear();soundSeenAt=0;return;}
+ const now=performance.now(),key=bib+':'+nonce;
+ if(!link||!d.ready){soundSeenAt=0;stopAudio(true);return;}
+ const fresh=soundSeenAt>0&&now-soundSeenAt<=1200;
+ if(!countdown&&!go&&!recall){
+  if(soundKey!==null)stopAudio(true);
+  soundKey=null;soundLast=null;soundRecall=false;soundGo=false;soundShorts.clear();soundSeenAt=now;return;
+ }
  const first=soundKey!==key;
- if(first){soundKey=key;soundLast=null;soundRecall=false;soundGo=false;soundShorts.clear();stopAudio();}
- const fresh=!first&&soundSeenAt>0&&now-soundSeenAt<=1500;
- const duration=Number(d.countdown_sec);
- if(recall&&!soundRecall){soundRecall=true;playAudio('recall');}
+ if(first){soundKey=key;soundLast=null;soundRecall=false;soundGo=false;soundShorts.clear();stopAudio(true);}
  if(countdown&&remaining>0){
-  if(!soundRecall&&(first||soundLast===null)&&Number.isInteger(duration)&&remaining>=duration-1&&remaining>4){soundRecall=true;playAudio('recall');}
-  if(remaining<=4&&!soundShorts.has(remaining)){
+  if(remaining===10&&!soundRecall){
+   soundRecall=true;
+   if(fresh&&((!first&&soundLast===11)||(first&&d.countdown_sec===10)))playAudio('recall');
+  }
+  if(remaining>=1&&remaining<=4&&!soundShorts.has(remaining)){
    soundShorts.add(remaining);
-   if(first||fresh)playAudio('short');
+   if(!first&&fresh&&soundLast===remaining+1)playAudio('short');
   }
   soundLast=remaining;
  }
- if(go&&!soundGo){soundGo=true;if(fresh&&soundLast!==null&&soundLast>0&&soundLast<=2)playAudio('go');}
+ if(go&&!soundGo){soundGo=true;if(!first&&fresh&&soundLast===1)playAudio('go');}
  soundSeenAt=now;
 }
 function renderCount(mode,label,value){$('count-panel').dataset.mode=mode;$('count-label').textContent=label;$('countdown').className=typeof value==='number'?'count':'count word';$('countdown').textContent=String(value);}
@@ -145,7 +149,7 @@ function clearAthlete(label){departureLocked=false;clearedConfirmation=null;bib=
 function request(action,b,n){if(window.KairosStart)KairosStart.request(action,String(b||''),String(n||''));}
 window.KAIROS_ONERROR=function(message){
  $('connection').className='status';$('connection').textContent='SCOLLEGATO';
- soundSeenAt=0;stopAudio();authorizationActive=false;connected=false;link=false;freshLookup=false;confirmPending=false;controls();$('athleteStatus').textContent=found?'NOME MEMORIZZATO · DA VERIFICARE':'ATTESA COLLEGAMENTO';stopSignal('ATTESA COLLEGAMENTO');
+ soundSeenAt=0;stopAudio(true);authorizationActive=false;connected=false;link=false;freshLookup=false;confirmPending=false;controls();$('athleteStatus').textContent=found?'NOME MEMORIZZATO · DA VERIFICARE':'ATTESA COLLEGAMENTO';stopSignal('ATTESA COLLEGAMENTO');
 };
 window.KAIROS_ONDATA=function(raw){
  let d;try{d=JSON.parse(raw);}catch(_){window.KAIROS_ONERROR('Formato errato');return;}
@@ -190,7 +194,6 @@ window.KAIROS_ONDATA=function(raw){
  // countdown show green authorization, reserving VIA for zero seconds.
  const authorized=go||countdown;
  authorizationActive=authorized||recall;
- updateAudio(d,remaining,countdown,go,recall);
  $('signal').className=authorized?'signal go':recall?'signal wait':'signal';
  $('signal').textContent=authorized?'PARTENZA AUTORIZZATA':'PARTENZA NON AUTORIZZATA';
  $('state').textContent=!link?'ATTESA FINISH':!d.ready?'NON PRONTO':countdown?'COUNTDOWN IN CORSO':go?'PARTENZA AUTORIZZATA':!sameConfirmed?'ATTESA CONFERMA ATLETA':(stage==='go'||stage==='countdown')?'STATO PARTENZA DA VERIFICARE':(states[stage]||'ATTESA FINISH');
@@ -202,6 +205,7 @@ window.KAIROS_ONDATA=function(raw){
  else if(sameConfirmed&&stage==='locked')renderCount('stop','PARTENZA BLOCCATA · ATTENDI','STOP');
  else if(stage==='go'||stage==='countdown')renderCount('stop','AUTORIZZAZIONE DA VERIFICARE','STOP');
  else renderCount('idle',configured===null?'ATTESA CONSENSO':'IN ATTESA · SECONDI IMPOSTATI',configured===null?'—':configured);
+ updateAudio(d,remaining,countdown,go,recall);
  controls();
 };
 $('bib').addEventListener('input',()=>{if(!departureLocked&&!confirmed&&!confirmPending&&clearedConfirmation===null)clearAthlete('PREMI CERCA ATLETA');else controls();});
