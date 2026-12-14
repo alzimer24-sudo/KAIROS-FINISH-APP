@@ -179,6 +179,7 @@ window.KAIROS_ONDATA=function(raw){
  let d;try{d=JSON.parse(raw);}catch(_){window.KAIROS_ONERROR('Formato errato');return;}
  if(!d||typeof d.ready!=='boolean'){window.KAIROS_ONERROR('Formato errato');return;}
  if(document.hidden)return;
+ if(!Number.isFinite(d.app_http_ms)||d.app_http_ms<0||d.app_http_ms>1500){window.KAIROS_ONERROR('Risposta HTTP troppo vecchia');return;}
  lastPoll=Date.now();connected=true;link=d.link_ok===true;diagData=d;diagError='';
  if(!bib&&Number(d.confirmed_bib)>0&&Number(d.confirmed_nonce)>0&&(Number(d.used_bib)!==Number(d.confirmed_bib)||Number(d.used_nonce)!==Number(d.confirmed_nonce))){bib=Number(d.confirmed_bib);nonce=Number(d.confirmed_nonce);confirmed=true;departureLocked=true;}
  $('connection').className=link?'status ok':'status';$('connection').textContent=link?'COLLEGATO':'ATTESA FINISH';

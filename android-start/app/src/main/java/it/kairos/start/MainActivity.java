@@ -67,6 +67,12 @@ public class MainActivity extends Activity {
   });
  }
 
+ private void jsNetwork(String fn,String value,int generation) {
+  runOnUiThread(() -> {
+   if(web != null && audioForeground && generation==lifecycleGeneration)
+    web.evaluateJavascript("window." + fn + "(" + JSONObject.quote(value) + ")", null);
+  });
+ }
  private void releaseTone() {
   AudioTrack tone = activeTone;
   activeTone = null;
@@ -172,10 +178,10 @@ public class MainActivity extends Activity {
      JSONObject json = new JSONObject(data.toString());
      if(!json.has("ready")) throw new Exception("Protocollo Heltec non compatibile");
      json.put("app_http_ms",SystemClock.elapsedRealtime()-requestAt);
-     if(audioForeground&&generation==lifecycleGeneration)js("KAIROS_ONDATA",json.toString());
+     jsNetwork("KAIROS_ONDATA",json.toString(),generation);
     } catch(Exception e) {
      // Next status poll re-resolves Wi-Fi. Never replay a lookup or confirm POST here.
-     if(audioForeground&&generation==lifecycleGeneration)js("KAIROS_ONERROR",e.getMessage()==null?"Collegamento non disponibile":e.getMessage());
+     jsNetwork("KAIROS_ONERROR",e.getMessage()==null?"Collegamento non disponibile":e.getMessage(),generation);
     } finally {
      if(connection != null) connection.disconnect();
      if(action.equals("status")) statusPending = false;
