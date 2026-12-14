@@ -14,6 +14,11 @@ import android.webkit.JavascriptInterface;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.LinkProperties;
+import android.net.LinkAddress;
+import android.os.SystemClock;
+import java.net.InetAddress;
+import java.net.Proxy;
 import org.json.JSONObject;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -29,7 +34,8 @@ public class MainActivity extends Activity {
  private WebView web;
  private final Handler audioHandler = new Handler(Looper.getMainLooper());
  private AudioTrack activeTone;
- private boolean audioForeground = false;
+ private volatile boolean audioForeground = false;
+ private volatile int lifecycleGeneration = 0;
  private final ExecutorService io = Executors.newSingleThreadExecutor();
  private volatile boolean statusPending = false;
 
@@ -96,8 +102,26 @@ public class MainActivity extends Activity {
    js("KAIROS_AUDIO_ERROR","Audio non disponibile: "+(e.getMessage()==null?"errore Android":e.getMessage()));
   }
  }
- @Override protected void onResume() { super.onResume(); audioForeground = true; }
- @Override protected void onPause() { audioForeground = false; releaseTone(); super.onPause(); }
+ @Override protected void onResume() { super.onResume(); lifecycleGeneration++; audioForeground = true; }
+ @Override protected void onPause() { audioForeground = false; lifecycleGeneration++; releaseTone(); js("KAIROS_ONPAUSE", ""); super.onPause(); }
+ private Network heltecWifi(URL url) throws Exception {
+  ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+  byte[] target=InetAddress.getByName(url.getHost()).getAddress();
+  if(cm!=null) for(Network net:cm.getAllNetworks()) {
+   NetworkCapabilities caps=cm.getNetworkCapabilities(net);
+   if(caps==null||!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))continue;
+   LinkProperties props=cm.getLinkProperties(net);
+   if(props==null)continue;
+   for(LinkAddress la:props.getLinkAddresses()) {
+    byte[] addr=la.getAddress().getAddress();int prefix=la.getPrefixLength();
+    if(addr.length!=4||target.length!=4||prefix<1||prefix>32)continue;
+    boolean match=true;
+    for(int bit=0;bit<prefix;bit++) {int mask=1<<(7-bit%8);if((addr[bit/8]&mask)!=(target[bit/8]&mask)){match=false;break;}}
+    if(match)return net;
+   }
+  }
+  throw new java.io.IOException("Wi-Fi KAIROS non disponibile · riconnessione in corso");
+ }
  public class StartBridge {
   @JavascriptInterface public void playSound(int hz, int ms) { runOnUiThread(() -> playTone(hz,ms)); }
   @JavascriptInterface public void stopSound() { runOnUiThread(() -> releaseTone()); }
@@ -107,17 +131,18 @@ public class MainActivity extends Activity {
     if(statusPending) return;
     statusPending = true;
    }
+   final int generation=lifecycleGeneration;
    io.execute(() -> {
     HttpURLConnection connection = null;
+    final long requestAt=SystemClock.elapsedRealtime();
     try {
      URL url = new URL("http://192.168.4.1/api/" + action);
-     ConnectivityManager cm = (ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
-     Network wifi = null;
-     if(cm != null) for(Network network : cm.getAllNetworks()) {
-      NetworkCapabilities caps = cm.getNetworkCapabilities(network);
-      if(caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) { wifi = network; break; }
-     }
-     connection = (HttpURLConnection)(wifi == null ? url.openConnection() : wifi.openConnection(url));
+     if(!audioForeground||generation!=lifecycleGeneration)return;
+     // Resolve the current Wi-Fi network for every request. Never fall back to cellular.
+     Network wifi=heltecWifi(url);
+     connection=(HttpURLConnection)wifi.openConnection(url,Proxy.NO_PROXY);
+     connection.setInstanceFollowRedirects(false);
+     connection.setRequestProperty("Connection","close");
      connection.setConnectTimeout(1500);
      connection.setReadTimeout(1500);
      connection.setUseCaches(false);
@@ -127,8 +152,10 @@ public class MainActivity extends Activity {
       connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
       String payload = "bib=" + URLEncoder.encode(bib, "UTF-8") +
         "&nonce=" + URLEncoder.encode(nonce, "UTF-8");
+      byte[] bytes=payload.getBytes(StandardCharsets.UTF_8);
+      connection.setFixedLengthStreamingMode(bytes.length);
       try(OutputStream output = connection.getOutputStream()) {
-       output.write(payload.getBytes(StandardCharsets.UTF_8));
+       output.write(bytes);
       }
      }
      int http = connection.getResponseCode();
@@ -144,9 +171,11 @@ public class MainActivity extends Activity {
      }
      JSONObject json = new JSONObject(data.toString());
      if(!json.has("ready")) throw new Exception("Protocollo Heltec non compatibile");
-     js("KAIROS_ONDATA", data.toString());
+     json.put("app_http_ms",SystemClock.elapsedRealtime()-requestAt);
+     if(audioForeground&&generation==lifecycleGeneration)js("KAIROS_ONDATA",json.toString());
     } catch(Exception e) {
-     js("KAIROS_ONERROR", e.getMessage() == null ? "Collegamento non disponibile" : e.getMessage());
+     // Next status poll re-resolves Wi-Fi. Never replay a lookup or confirm POST here.
+     if(audioForeground&&generation==lifecycleGeneration)js("KAIROS_ONERROR",e.getMessage()==null?"Collegamento non disponibile":e.getMessage());
     } finally {
      if(connection != null) connection.disconnect();
      if(action.equals("status")) statusPending = false;
