@@ -30,7 +30,7 @@ function makeCountdown(){
    return {blocked:false,fresh,r:0,go:fresh,tone};
   }
   if(r<c.last){
-   if((r===10||r<=4)&&!c.marks.has(r)){
+   if((r===10||r<=5)&&!c.marks.has(r)){
     c.marks.add(r);
     const due=c.end-r*1000;
     if(c.last===r+1&&now-due<=MAX_LATE)tone=r===10?'recall':'short';
