@@ -7,7 +7,7 @@
   connected:false,state:null,pendingUs:null,ready:false,recorded:false,
   activeRunId:null,seenStart:false,startAtMs:null,lastSeenAt:0,lastError:'',bib:null
  };
- let screen,liveUs=0,visualStartMs=null,trial=null,queuedAction=null,actionBusy=false,actionMessage='',selectedPassage=null,stopPanel=false,lastReceiptAttempt=0; H.receiptPending=false; H.protocol=false; H.pendingTrial=false;
+ let screen,liveUs=0,visualStartMs=null,trial=null,queuedAction=null,actionBusy=false,actionMessage='',selectedPassage=null,stopPanel=false,lastReceiptAttempt=0; H.receiptPending=false; H.protocol=false; H.pendingTrial=false; H.beamClear=false;
  let lastNativeState=null,select,view,sub,controlBusy=false,permitView,confirmed=null,confirmedKey=null,consumedKey=null,manualBib=null;
  let lookupBib=null,lookupKey=null,lookupAt=0,lookupStatus='',lastTransition='',shortArrival=false;
  let permit=null,permitAt=0,permitMessage='Consenso da verificare',queuedPermit=null,saving=false;
@@ -20,10 +20,13 @@
   if(!screen)return;
   const time=screen.querySelector('#kd-time');
   const shown=runningUs();
-  time.textContent=([1,2,4,5].includes(H.state))?fmt(shown).padStart(8,'0'):H.state===6?'DNF':H.state===3?'—':'00:00.00';
-  time.dataset.mode=!H.connected?'offline':H.state===1?'live':H.state===2?'arrived':[3,4,5,6].includes(H.state)?'invalid':'idle';
+  time.textContent=([1,2,4,5].includes(H.state))?fmt(shown).padStart(8,'0'):H.state===6?'DNF':H.state===7?'ANNULLATA':H.state===3?'—':'00:00.00';
+  time.dataset.mode=!H.connected?'offline':H.state===1?'live':H.state===2?'arrived':[3,4,5,6,7].includes(H.state)?'invalid':'idle';
  }
  function permitLabel(){
+  if(H.connected&&H.protocol&&trial?.alignment_lock&&!H.beamClear)return 'STOP · FASCIO INTERROTTO: riallinea la fotocellula';
+  if(H.connected&&H.protocol&&trial?.alignment_lock&&permit===false)return 'STOP · FASCIO RIPRISTINATO: verifica la pista e dai un nuovo consenso';
+  if(H.connected&&H.protocol&&H.receiptPending)return 'PARTENZE BLOCCATE · attesa registrazione chiusura';
   return queuedPermit!==null||permitMessage==='Comando in attesa'?'Comando in attesa':!H.connected||permit===null||Date.now()-permitAt>7000?'Consenso non verificato · controlla collegamento':permit?'CONSENSO ATTIVO · non equivale a pista libera':'PARTENZE BLOCCATE · consenso disattivato';
  }
  function canConfigure(){
@@ -46,7 +49,7 @@
  });
  function refreshPermit(){
   if(permitView)permitView.textContent=permitLabel();
-  if(screen){screen.querySelector('#kd-permit').textContent=permitLabel();screen.querySelector('#kd-consent').dataset.mode=queuedPermit!==null||permitMessage==='Comando in attesa'||!H.connected||permit===null||Date.now()-permitAt>7000?'unknown':permit?'on':'off';screen.querySelector('#kd-go').disabled=!H.connected||!H.protocol||H.state===null||H.pendingTrial||H.receiptPending||H.ready||saving||actionBusy||Boolean(queuedAction)||Boolean(countdownRequest);screen.querySelector('#kd-countdown').textContent='COUNTDOWN START · '+(H.connected&&trainingConfig&&Date.now()-configAt<7000?trainingConfig.seconds+' s':'—');}
+  if(screen){screen.querySelector('#kd-permit').textContent=permitLabel();screen.querySelector('#kd-consent').dataset.mode=queuedPermit!==null||permitMessage==='Comando in attesa'||!H.connected||permit===null||Date.now()-permitAt>7000?'unknown':permit?'on':'off';screen.querySelector('#kd-go').disabled=!H.connected||!H.protocol||!H.beamClear||H.state===null||H.pendingTrial||H.receiptPending||H.ready||saving||actionBusy||Boolean(queuedAction)||Boolean(countdownRequest);screen.querySelector('#kd-countdown').textContent='COUNTDOWN START · '+(H.connected&&trainingConfig&&Date.now()-configAt<7000?trainingConfig.seconds+' s':'—');}
  }
  function sendNext(){
   if(controlBusy)return;
@@ -64,12 +67,12 @@
    return;
   }
   const v=queuedPermit;queuedPermit=null;
-  if(v===1&&(!H.connected||!H.protocol||H.state===null||H.pendingTrial||H.receiptPending||H.ready||saving||actionBusy||Boolean(queuedAction)||countdownRequest)){permitMessage='Consenso da verificare';refreshPermit();return;}
+  if(v===1&&(!H.connected||!H.protocol||!H.beamClear||H.state===null||H.pendingTrial||H.receiptPending||H.ready||saving||actionBusy||Boolean(queuedAction)||countdownRequest)){permitMessage='Consenso da verificare';refreshPermit();return;}
   controlBusy=true;permit=null;permitMessage='Comando in attesa';refreshPermit();
   try{control('training/permit','permit='+v);}catch(e){controlBusy=false;permitMessage='Consenso da verificare';refreshPermit();}
  }
  function setPermit(v){
-  if(v===1&&(!H.connected||!H.protocol||H.state===null||H.pendingTrial||H.receiptPending||H.ready||saving||actionBusy||Boolean(queuedAction)||countdownRequest)){alert('Attendi la conclusione della prova e verifica che il tracciato sia libero.');return;}
+  if(v===1&&(!H.connected||!H.protocol||!H.beamClear||H.state===null||H.pendingTrial||H.receiptPending||H.ready||saving||actionBusy||Boolean(queuedAction)||countdownRequest)){alert('Attendi la conclusione della prova e verifica che il tracciato sia libero.');return;}
   if(v===1&&!confirm('Hai verificato che la pista sia libera? Attivare il consenso alla prossima partenza?'))return;
   if(v===0){stopPanel=true;queuedAction=null;}else stopPanel=false;queuedPermit=v;permitMessage='Comando in attesa';refreshPermit();sendNext();
  }
@@ -128,7 +131,7 @@
    view.textContent=H.recorded?'ARRIVO REGISTRATO: '+fmt(H.pendingUs):H.ready?'ARRIVO CANDIDATO: '+fmt(H.pendingUs)+(saving?' · salvataggio in corso':shortArrival?' · tempo molto breve, verifica prima di registrare':' · registra il tempo nel pannello gestione'):'ARRIVO RILEVATO: '+fmt(liveUs)+' · '+(H.bib?'verifica registro':'pettorale non associato');
   }else if(H.state===3){
    view.textContent='ARRIVO NON VALIDO · verifica sincronizzazione GPS/PPS';
-  }
+  }else if(H.state===7){view.textContent='PROVA ANNULLATA · nessun tempo registrato';}
   if(sub)sub.textContent='GPS/PPS da validare.';
  }
  function renderDisplay(){
@@ -136,11 +139,11 @@
   const put=(id,v)=>{screen.querySelector('#'+id).textContent=v;};
   const bib=H.state!==0?H.bib:null;
   const matches=M.roster().filter(a=>Number(a.bib)===bib);const a=matches.length===1?matches[0]:null;
-  put('kd-link',H.connected?'● FINISH COLLEGATO':'● FINISH NON COLLEGATO');screen.querySelector('#kd-link').dataset.connected=String(H.connected);screen.querySelector('#kd-current').dataset.mode=!H.connected?'offline':H.state===1?'live':H.state===2?'arrived':[3,4,5,6].includes(H.state)?'invalid':'idle';
+  put('kd-link',H.connected?'● FINISH COLLEGATO':'● FINISH NON COLLEGATO');screen.querySelector('#kd-link').dataset.connected=String(H.connected);screen.querySelector('#kd-current').dataset.mode=!H.connected?'offline':H.state===1?'live':H.state===2?'arrived':[3,4,5,6,7].includes(H.state)?'invalid':'idle';
   put('kd-label',!H.connected?(H.state===1?'LIVE INDICATIVO · WIFI ASSENTE':'COLLEGAMENTO NON DISPONIBILE'):H.state===1?'CRONOMETRO IN CORSA':H.state===2?(H.recorded?'ARRIVO REGISTRATO':H.ready?(shortArrival?'ARRIVO ANOMALO · VERIFICA':'ARRIVO RILEVATO · SALVATAGGIO'):'ARRIVO RILEVATO · TEMPO HELTEC'):H.state===3?'ARRIVO NON VALIDO':H.state===0?'IN ATTESA DI START':'IN ATTESA DI DATI');
-  put('kd-current-title',H.state===2?'ARRIVO':H.state===3?'ARRIVO NON VALIDO':'ATLETA IN PISTA');
+  put('kd-current-title',H.state===2?'ARRIVO':H.state===3?'ARRIVO NON VALIDO':H.state===7?'PROVA CHIUSA':'ATLETA IN PISTA');
   put('kd-athlete',a?bib+' · '+a.name:bib?'#'+bib+' · pettorale non in lista':'—');
-  if(H.connected&&[4,5,6].includes(H.state))put('kd-label',H.state===4?'ARRIVO PROVVISORIO':H.state===5?'TEMPO ANOMALO · VERIFICA PASSAGGI':'DNF · NON ARRIVATO');
+  if(H.connected&&[4,5,6,7].includes(H.state))put('kd-label',H.state===4?'ARRIVO PROVVISORIO':H.state===5?'TEMPO ANOMALO · VERIFICA PASSAGGI':H.state===7?'PROVA ANNULLATA · NESSUN TEMPO':'DNF · NON ARRIVATO');
   showTimer();
   const lookupFresh=H.connected&&Date.now()-lookupAt<7000;
   const nextBib=lookupFresh&&lookupKey&&lookupKey!==consumedKey?lookupBib:null;
@@ -190,6 +193,12 @@
   const body={action,start_id:trial.start_id,revision:trial.revision};if(action==='confirm')body.index=index;
   queueAction('resolve',body);
  }
+ function answerClose(action){
+  if(!trial||!H.pendingTrial||!trial.cancel_prompt||!currentStop()||actionBusy||queuedAction)return;
+  if(trial.cancel_prompt===2&&!H.beamClear)return;
+  queueAction('resolve',{action,start_id:trial.start_id,revision:trial.revision});
+  updateTrialPanel();
+ }
  function quickAccidental(){
   if(!H.connected||!H.protocol||!trial||H.state!==4||trial.manual||trial.overflow||trial.passages.length!==1||trial.remaining_sec<=0||actionBusy||queuedAction)return;
   queueAction('resolve',{action:'accidental',start_id:trial.start_id,revision:trial.revision});
@@ -211,7 +220,7 @@
   if(!screen)return;
   const panel=screen.querySelector('#kd-incident'), choices=screen.querySelector('#kd-passages');
   const quick=screen.querySelector('#kd-accidental-wrap'),quickButton=screen.querySelector('#kd-accidental');
-  const showQuick=H.state===4&&trial&&!trial.manual&&!trial.overflow&&trial.passages.length===1;
+  const showQuick=H.state===4&&trial&&!trial.cancel_prompt&&!trial.manual&&!trial.overflow&&trial.passages.length===1;
   quick.hidden=!showQuick;
   quickButton.disabled=!H.connected||!H.protocol||!showQuick||trial.remaining_sec<=0||actionBusy||!!queuedAction;
   if(showQuick){
@@ -223,12 +232,26 @@
   panel.hidden=!H.pendingTrial&&!H.receiptPending;
   if(panel.hidden)return;
   const st=H.state,stopped=currentStop(),pending=[4,5].includes(st);
+  const prompt=H.pendingTrial&&!!trial?.cancel_prompt;
+  const promptEl=screen.querySelector('#kd-close-request'),normal=screen.querySelector('#kd-normal-resolution');
+  promptEl.hidden=!prompt;normal.hidden=prompt;
+  if(prompt){
+   screen.hidden=false;
+   screen.querySelector('#kd-settings').hidden=true;screen.querySelector('#kd-hwdiag').hidden=true;
+   screen.querySelector('#kd-gear').setAttribute('aria-expanded','false');screen.querySelector('.kd-scroll').hidden=false;
+   const beamWait=trial.cancel_prompt===2&&!H.beamClear;
+   promptEl.querySelector('#kd-close-reason').textContent=trial.cancel_prompt===1?'STOP VOLONTARIO':beamWait?'FASCIO INTERROTTO · ATTENDI RIALLINEAMENTO':'FASCIO RIPRISTINATO';
+   promptEl.querySelector('#kd-close-question').textContent=beamWait?'Riallinea la fotocellula. La prova non verrà cancellata automaticamente.':'Vuoi annullare la prova attiva'+(trial.bib?' del pettorale #'+trial.bib:'')+'?';
+   const canAnswer=stopped&&!beamWait&&!actionBusy&&!queuedAction;
+   promptEl.querySelector('#kd-close-yes').disabled=!canAnswer;
+   promptEl.querySelector('#kd-close-no').disabled=!canAnswer;
+  }
   screen.querySelector('#kd-incident-title').textContent=H.receiptPending?'SALVATAGGIO RISULTATO':st===4?'ARRIVO PROVVISORIO':st===5?'TEMPO ANOMALO':st===3?'IMPULSO NON VALIDO · GPS':'GESTIONE PROVA IN CORSO';
   screen.querySelector('#kd-incident-status').textContent=!H.connected?'Wi-Fi assente · stato non verificato':H.receiptPending?'Attesa conferma del registro locale':trial?.overflow?'Troppi impulsi · non selezionare un tempo':st===4&&!trial?.manual?'Conferma automatica tra '+trial.remaining_sec+' s':pending?'Scelta manuale del timestamp':stopped?'STOP locale confermato · cronometro non annullato':'Premi STOP per gestione imprevisti';
   screen.querySelector('#kd-incident-message').textContent=actionMessage;
   const sig=JSON.stringify([trial?.start_id,trial?.revision,trial?.passages]);
   if(choices.dataset.sig!==sig){choices.dataset.sig=sig;choices.replaceChildren();selectedPassage=null;(trial?.passages||[]).forEach((us,i)=>{const label=document.createElement('label');label.style.cssText='display:flex;align-items:center;gap:12px;padding:9px 0';const input=document.createElement('input');input.type='radio';input.name='kd-passage';input.value=String(i);input.onchange=()=>{selectedPassage=i;updateTrialPanel();};const t=document.createElement('span');t.textContent='Passaggio '+(i+1)+' · '+fmt(us)+' ('+us+' µs)';label.append(input,t);choices.appendChild(label);});}
-  choices.hidden=!pending;const can=stopped&&!actionBusy&&!queuedAction&&!H.receiptPending;
+  choices.hidden=!pending||prompt;const can=stopped&&!actionBusy&&!queuedAction&&!H.receiptPending&&!prompt;
   const rearm=screen.querySelector('#kd-rearm'),dnf=screen.querySelector('#kd-dnf'),ok=screen.querySelector('#kd-confirm-passage');
   rearm.hidden=!(pending||st===3);rearm.disabled=!can||!!trial?.overflow;
   dnf.hidden=!(stopPanel||stopped);dnf.disabled=!can||!H.pendingTrial;
@@ -237,31 +260,34 @@
  }
  window.KAIROS_HELTEC_ONDATA=function(raw){
   let d;try{d=JSON.parse(raw);}catch(_){return;}
-  if(!d||![0,1,2,3,4,5,6].includes(d.state)||!Number.isSafeInteger(d.us)||d.us<0||!Number.isSafeInteger(d.start_id)||d.start_id<0||!Number.isInteger(d.revision)||!Number.isInteger(d.bib)||!Number.isInteger(d.verify_seconds)||!Array.isArray(d.passages)||d.passages.some(u=>!Number.isSafeInteger(u)||u<=0)||typeof d.receipt_pending!=='boolean'){
-   H.protocol=false;H.connected=false;H.lastError='Firmware incompatibile: serve coppia STOP/DNF';setView();return;
+  if(!d||![0,1,2,3,4,5,6,7].includes(d.state)||!Number.isSafeInteger(d.us)||d.us<0||!Number.isSafeInteger(d.start_id)||d.start_id<0||!Number.isInteger(d.revision)||!Number.isInteger(d.bib)||!Number.isInteger(d.verify_seconds)||!Array.isArray(d.passages)||d.passages.some(u=>!Number.isSafeInteger(u)||u<=0)||typeof d.receipt_pending!=='boolean'||![0,1,2].includes(d.cancel_prompt)||typeof d.beam_clear!=='boolean'||typeof d.alignment_lock!=='boolean'||!Number.isInteger(d.trial_session)||!Number.isInteger(d.trial_nonce)){
+   H.protocol=false;H.connected=false;H.lastError='Firmware incompatibile: serve FINISH con chiusura prova e riallineamento';setView();return;
   }
   const st=d.state,us=d.us,newTrial=trial?.start_id!==d.start_id;
   if(newTrial){selectedPassage=null;actionMessage='';lastReceiptAttempt=0;H.activeRunId=null;H.recorded=false;H.bib=null;H.seenStart=false;visualStartMs=null;}
-  const old=H.state;trial=d;H.protocol=true;H.connected=true;H.lastError='';H.lastSeenAt=Date.now();liveUs=us;H.state=st;H.receiptPending=d.receipt_pending;H.pendingTrial=[1,3,4,5].includes(st);
+  const old=H.state;trial=d;H.protocol=true;H.connected=true;H.lastError='';H.lastSeenAt=Date.now();liveUs=us;H.state=st;H.receiptPending=d.receipt_pending;H.beamClear=d.beam_clear;H.pendingTrial=[1,3,4,5].includes(st);
   H.ready=H.pendingTrial||H.receiptPending;H.pendingUs=[2,4,5].includes(st)?us:null;
-  if(newTrial||old!==st)lastTransition='Heltec: '+(['ATTESA','START','ARRIVO CONFERMATO','IMPULSO NON VALIDO','ARRIVO PROVVISORIO','TEMPO ANOMALO','DNF'][st])+' · '+fmt(us);
+  if(newTrial||old!==st)lastTransition='Heltec: '+(['ATTESA','START','ARRIVO CONFERMATO','IMPULSO NON VALIDO','ARRIVO PROVVISORIO','TEMPO ANOMALO','DNF','ANNULLATA'][st])+' · '+fmt(us);
   if(st===1&&(newTrial||old!==1||visualStartMs===null))visualStartMs=performance.now()-us/1000;
   if(st!==1)visualStartMs=null;
   if(d.start_id>0&&d.bib>0){H.bib=d.bib;const run=M.hardwareTrial(d.start_id);
    if(run){H.activeRunId=run.id;H.seenStart=true;}
    else if(H.pendingTrial){const created=M.addStart(d.bib,Math.floor(d.start_id/1000),d.start_id);if(created){H.activeRunId=created.id;H.seenStart=true;}else H.lastError='Prova non associata: verifica atleta e archivio';}
-   if(H.bib===confirmed)consumedKey=confirmedKey;
-   if(H.receiptPending&&[2,6].includes(st)){
+   if(d.trial_session>0&&d.trial_nonce>0)consumedKey=String(d.trial_session)+':'+String(d.trial_nonce)+':'+String(d.bib);
+  }
+  if(d.start_id>0&&(d.bib>0||st===7)){
+   const run=M.hardwareTrial(d.start_id);
+   if(H.receiptPending&&[2,6,7].includes(st)){
     const result=M.hardwareReceipt(d,true);
     if(result){H.recorded=true;H.activeRunId=result.id;if(Date.now()-lastReceiptAttempt>=1500&&!actionBusy&&!queuedAction){lastReceiptAttempt=Date.now();queueAction('receipt',{start_id:d.start_id,revision:d.revision});}}
     else H.lastError='Risultato non archiviato: prossima partenza bloccata';
-   }else if([2,6].includes(st))H.recorded=!!run&&run.status===(st===6?'DNF':'FINISHED');
+   }else if([2,6,7].includes(st))H.recorded=!!run&&run.status===(st===7?'CANCELLED':st===6?'DNF':'FINISHED');
   }
   if(st===0){H.seenStart=false;H.activeRunId=null;H.bib=null;H.pendingUs=null;}
   lastNativeState=st;setView();
  };
  window.KAIROS_HELTEC_ONERROR=function(message){
-  H.connected=false;permit=null;permitMessage='Consenso da verificare';
+  H.connected=false;H.beamClear=false;permit=null;permitMessage='Consenso da verificare';
   H.lastError=String(message||'Wi-Fi non disponibile').slice(0,150);
   setView();
  };
@@ -362,7 +388,7 @@ html[data-finish-theme=sun] body.finish-v10 .finish-connection>span{background:w
   <div id="kd-settings" hidden><div class="kd-settings-inner"><strong>IMPOSTAZIONI FINISH</strong><div class="kd-actions"><button id="kd-race-theme" type="button" aria-pressed="true">RACE SCURO</button><button id="kd-sun-theme" type="button" aria-pressed="false">☀ ALTA VISIBILITÀ</button></div><div class="kd-card"><div class="kd-label" id="kd-countdown">COUNTDOWN START · —</div><input id="kd-seconds" type="number" inputmode="numeric" min="6" max="300" step="1" aria-label="Secondi countdown"><button id="kd-save-seconds" type="button">SALVA SECONDI</button><p id="kd-seconds-status" class="kd-label" role="status"></p></div><div class="kd-card"><div class="kd-label">VERIFICA ARRIVO · 3–60 s</div><input id="kd-verify" type="number" min="3" max="60" step="1" inputmode="numeric" value="5"><button id="kd-save-verify" type="button">SALVA VERIFICA</button><p id="kd-verify-status" class="kd-label"></p></div><p id="kd-diagnostic"></p><button id="kd-hwdiag-open" type="button">DIAGNOSTICA HELTEC FINISH</button><button id="kd-settings-close" type="button">TORNA A FINISH</button></div></div>
   <section id="kd-hwdiag" hidden><button id="kd-hwdiag-close" type="button">← FINISH</button><h2>DIAGNOSTICA HELTEC FINISH</h2><p id="kd-hwdiag-status" role="status"></p><dl></dl><p>UTC coerente software non equivale a verifica metrologica. LoRa inizializzata non significa collegamento radio verificato.</p><p>Batteria, RSSI/SNR e assorbimento non disponibili in questa API.</p></section>
   <div class="kd-scroll"><div class="kd-wrap"><button id="kd-manage" class="kd-full" type="button">PASSA A KAIROS APP ›</button><div class="kd-card kd-current" id="kd-current" data-mode="idle"><div class="kd-label" id="kd-current-title">ATLETA IN PISTA</div><h2 id="kd-athlete">—</h2><div id="kd-time" data-mode="idle">00:00.00</div><div id="kd-label" role="status">IN ATTESA DI DATI</div></div>
-  <div class="kd-card kd-full" id="kd-incident" hidden><div class="kd-label" id="kd-incident-title"></div><p id="kd-incident-status"></p><div id="kd-passages"></div><div style="display:grid;gap:8px"><button id="kd-rearm" type="button" style="background:#775018;color:white">RIARMA FINISH · IGNORA / NUOVO PASSAGGIO</button><button id="kd-confirm-passage" type="button" style="background:#087e39;color:white">CONFERMA TEMPO SELEZIONATO</button><button id="kd-dnf" type="button" style="background:#a51b2a;color:white">DNF · NON ARRIVATO</button></div><p id="kd-incident-message" role="status"></p></div>
+  <div class="kd-card kd-full" id="kd-incident" hidden><div class="kd-label" id="kd-incident-title"></div><p id="kd-incident-status"></p><div id="kd-close-request" hidden role="alert" style="border:2px solid #f59e0b;border-radius:12px;padding:12px;margin:10px 0"><strong id="kd-close-reason"></strong><p id="kd-close-question"></p><div style="display:grid;gap:8px"><button id="kd-close-yes" type="button" style="background:#a51b2a;color:white">SÌ · ANNULLA E CHIUDI</button><button id="kd-close-no" type="button">NO · MANTIENI LA PROVA</button></div><p class="kd-label">Nessun consenso automatico. I risultati registrati non saranno modificati.</p></div><div id="kd-passages"></div><div id="kd-normal-resolution" style="display:grid;gap:8px"><button id="kd-rearm" type="button" style="background:#775018;color:white">RIARMA FINISH · IGNORA / NUOVO PASSAGGIO</button><button id="kd-confirm-passage" type="button" style="background:#087e39;color:white">CONFERMA TEMPO SELEZIONATO</button><button id="kd-dnf" type="button" style="background:#a51b2a;color:white">DNF · NON ARRIVATO</button></div><p id="kd-incident-message" role="status"></p></div>
   <div class="kd-card" id="kd-next-card" data-mode="idle"><div class="kd-label">PROSSIMO A PARTIRE</div><h2 id="kd-next">—</h2><div id="kd-next-status"></div></div>
   <div class="kd-card kd-last"><div class="kd-label">ULTIMO ARRIVO REGISTRATO</div><h2 id="kd-last">—</h2><div id="kd-last-time">—</div></div>
   <div class="kd-card kd-full"><div class="kd-rank-heading">🏆 <span id="kd-rank-title">CLASSIFICA · MANCHE 1</span></div><div id="kd-rank"></div></div></div></div>
@@ -389,6 +415,8 @@ html[data-finish-theme=sun] body.finish-v10 .finish-connection>span{background:w
   saveSeconds.onclick=async()=>{try{await H.setCountdown(Number(seconds.value));dirty=false;syncSeconds();}catch(e){alert(e.message);syncSeconds();}};setInterval(syncSeconds,500);syncSeconds();
   const back=document.createElement('button');back.id='kd-legacy-back';back.textContent='PASSA A KAIROS FINISH';back.style.cssText='position:fixed;bottom:8px;right:8px;z-index:99998;padding:14px;background:#12558b;color:#fff;border:1px solid #36d4ff;border-radius:10px;font-weight:900;min-height:48px';back.onclick=()=>{showRaceSettings(false);screen.hidden=false;renderDisplay();};document.body.appendChild(back);
   for(const [id,v] of [['kd-stop',0],['kd-go',1]])screen.querySelector('#'+id).onclick=()=>setPermit(v);
+  screen.querySelector('#kd-close-yes').onclick=()=>answerClose('cancel');
+  screen.querySelector('#kd-close-no').onclick=()=>answerClose('keep');
   screen.querySelector('#kd-rearm').onclick=()=>resolveTrial('rearm');
   screen.querySelector('#kd-dnf').onclick=()=>resolveTrial('dnf');
   screen.querySelector('#kd-confirm-passage').onclick=()=>resolveTrial('confirm',selectedPassage);

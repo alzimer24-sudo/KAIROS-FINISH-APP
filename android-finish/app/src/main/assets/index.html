@@ -518,21 +518,27 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   },
   hardwareTrial(id){return demo.runs.find(r=>r.hardware_start_id===id)||null;},
   hardwareReceipt(d,allowCreate){
-   if(!REAL||!Number.isSafeInteger(d.start_id)||d.start_id<=0||![2,6].includes(d.state))return null;
-   const status=d.state===6?'DNF':'FINISHED';
+   if(!REAL||!Number.isSafeInteger(d.start_id)||d.start_id<=0||![2,6,7].includes(d.state))return null;
+   const status=d.state===7?'CANCELLED':d.state===6?'DNF':'FINISHED';
    if(status==='FINISHED'&&(!Number.isSafeInteger(d.us)||d.us<=0||d.us>3600000000||!d.passages.includes(d.us)))return null;
    const found=trainings.flatMap(t=>(t.id===activeTrainingId?demo.runs:t.runs).filter(r=>r.hardware_start_id===d.start_id).map(r=>({t,r})));
    if(found.length>1)return null;
    let run=found[0]?.r;
    if(run&&(Number(run.bib)!==d.bib||found[0].t.id!==activeTrainingId)){
-    return run.status===status&&Number(run.bib)===d.bib&&(status==='DNF'||run.elapsed_us===d.us)?(archiveSave()?run:null):null;
+    return run.status===status&&Number(run.bib)===d.bib&&(status!=='FINISHED'||run.elapsed_us===d.us)?(archiveSave()?run:null):null;
+   }
+   // If the operator cancels an unassociated trial, do not fabricate an athlete/result.
+   // Do not acknowledge while a different local trial is still open.
+   if(!run&&status==='CANCELLED'){
+    if(demo.runs.some(r=>r.status==='RUNNING'))return null;
+    return archiveSave()?{id:null,status:'CANCELLED'}:null;
    }
    if(!run&&allowCreate)run=window.KAIROS_LOCAL.addStart(d.bib,Math.floor(d.start_id/1000),d.start_id);
    if(!run)return null;
-   if(run.status===status&&(status==='DNF'||run.elapsed_us===d.us))return archiveSave()?run:null;
+   if(run.status===status&&(status!=='FINISHED'||run.elapsed_us===d.us))return archiveSave()?run:null;
    if(run.status!=='RUNNING')return null;
    const before={...run};
-   Object.assign(run,{status,finish_ms:status==='FINISHED'?Math.floor((d.start_id+d.us)/1000):Date.now(),elapsed_us:status==='FINISHED'?d.us:null,elapsed_ms:status==='FINISHED'?Math.round(d.us/10000)*10:null,source:status==='FINISHED'?'HELTEC_FINISH_CANDIDATE':'HELTEC_DNF',verified:false,passages_us:d.passages.slice()});
+   Object.assign(run,{status,finish_ms:status==='FINISHED'?Math.floor((d.start_id+d.us)/1000):Date.now(),elapsed_us:status==='FINISHED'?d.us:null,elapsed_ms:status==='FINISHED'?Math.round(d.us/10000)*10:null,source:status==='FINISHED'?'HELTEC_FINISH_CANDIDATE':status==='CANCELLED'?'HELTEC_CANCELLED':'HELTEC_DNF',verified:false,passages_us:d.passages.slice()});
    demo.revision++;
    if(!archiveSave()){Object.assign(run,before);delete run.passages_us;demo.revision++;archiveSave();return null;}
    persist();return run;
