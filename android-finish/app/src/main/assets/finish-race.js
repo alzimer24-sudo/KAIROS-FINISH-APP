@@ -63,7 +63,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(section==='compare')compare();
   if(section==='report')report();
   if(section==='backup'){move(training);if(cloudBox)cloudBox.hidden=true;const c=cardNew();c.innerHTML='<h3>ARCHIVIO LOCALE</h3><p>Esportazione di tutti gli allenamenti in CSV. Conservare una copia prima di disinstallare l’app. Non è un ripristino automatico.</p>';c.appendChild(btn('ESPORTA ARCHIVIO CSV',()=>T.exportCsv()));}
-  if(section==='settings'){move(settings);move(diagnostics);move(focus);move(track);const c=cardNew();c.appendChild(btn('RACE SCURO / SOLE',()=>{finish();by('kd-gear').click();}));}
+  if(section==='settings'){const versionCard=cardNew(),label=document.createElement('h3'),version=document.createElement('p');label.textContent='VERSIONE APP FINISH';version.textContent=window.KAIROS_HELTEC?.appVersion||'non disponibile';version.style.cssText='font-size:16px;font-weight:800;overflow-wrap:anywhere';versionCard.append(label,version);move(settings);move(diagnostics);move(focus);move(track);const c=cardNew();c.appendChild(btn('RACE SCURO / SOLE',()=>{finish();by('kd-gear').click();}));}
   manager.querySelector('.km-scroll').scrollTop=0;refresh();
  }
  function finish(){restore();manager.hidden=true;race.hidden=false;}

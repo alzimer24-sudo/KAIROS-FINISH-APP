@@ -177,6 +177,15 @@ public class MainActivity extends Activity {
   }
 
   public class HeltecBridge {
+    // Read the installed package version, independent of Wi-Fi and the Heltec.
+    @JavascriptInterface public String getInstalledAppVersion() {
+      try {
+        String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        return version == null ? "" : version;
+      } catch (Exception e) {
+        return "";
+      }
+    }
     @JavascriptInterface public void requestTempo() {
       if (!fetching.compareAndSet(false, true)) return;
       io.submit(() -> {
